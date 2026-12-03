@@ -8,7 +8,7 @@ import {
   Gauge, Filter
 } from 'lucide-react';
 import Stack3DVisualizer from './Stack3DVisualizer.jsx';
-import { scoreStack, scorePair, gradeOf, intentForSlot } from './compatEngine.js';
+import { scoreStack, scorePair, gradeOf, intentForSlot, BANDS } from './compatEngine.js';
 
 const AI_DOMAINS = {
   models: 'Foundation Models & Weights',
@@ -252,7 +252,13 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
       roleA: p.a.layerLabel,
       roleB: p.b.layerLabel,
       score: p.score,
-      status: p.seam ? (p.score >= 80 ? 'Strong seam' : p.score >= 65 ? 'Workable seam' : 'Weak seam') : 'No direct seam',
+      status: p.seam
+        ? p.score >= BANDS.ready
+          ? 'Strong seam'
+          : p.score >= BANDS.viable
+          ? 'Workable seam'
+          : 'Weak seam'
+        : 'No direct seam',
       isSeam: p.seam,
       notes: p.notes,
     }));
@@ -331,7 +337,7 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
         ...cand,
         synergyScore: avg,
         synergyReason:
-          best.score >= 70
+          best.score >= BANDS.viable
             ? `Seam ${best.score}: ${best.notes[0] || 'direct integration'}`
             : `Seam ${best.score}: ${best.frictions[0]?.type || 'generic integration'}`,
       };
@@ -575,11 +581,11 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
             <div className="w-full sm:w-60 bg-paper-200 h-2.5 rounded-full overflow-hidden p-0.5">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
-                  customPoolAnalysis.score >= 80
+                  customPoolAnalysis.score >= BANDS.ready
                     ? 'bg-emerald-500'
-                    : customPoolAnalysis.score >= 65
+                    : customPoolAnalysis.score >= BANDS.viable
                     ? 'bg-ion-400'
-                    : customPoolAnalysis.score >= 50
+                    : customPoolAnalysis.score >= BANDS.work
                     ? 'bg-star-500'
                     : 'bg-rose-500'
                 }`}
@@ -651,11 +657,11 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                         className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-semibold border ${
                           !item.isSeam
                             ? 'bg-paper-300/60 text-stone-500 border-paper-400'
-                            : item.score >= 80
+                            : item.score >= BANDS.ready
                             ? 'bg-emerald-100 text-emerald-700 border-emerald-500/30'
-                            : item.score >= 65
+                            : item.score >= BANDS.viable
                             ? 'bg-ion-500/15 text-ion-400 border-ion-500/30'
-                            : item.score >= 50
+                            : item.score >= BANDS.work
                             ? 'bg-star-500/15 text-star-600 border-star-500/30'
                             : 'bg-rose-100 text-rose-700 border-rose-500/30'
                         }`}
@@ -739,9 +745,9 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                     <span className="text-xs text-stone-500">&bull;</span>
                     <span
                       className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
-                        blueprintAnalysis.score >= 80
+                        blueprintAnalysis.score >= BANDS.ready
                           ? 'bg-emerald-100 text-emerald-700 border-emerald-500/30'
-                          : blueprintAnalysis.score >= 65
+                          : blueprintAnalysis.score >= BANDS.viable
                           ? 'bg-ion-500/15 text-ion-400 border-ion-500/30'
                           : 'bg-star-500/15 text-star-600 border-star-500/30'
                       }`}

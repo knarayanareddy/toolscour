@@ -24,6 +24,7 @@ import {
   buildTopology,
   INTENT_FLOW,
   INTENT_RANK,
+  BANDS,
   ROLE,
   INTENT,
   W,
@@ -429,6 +430,22 @@ test('every curated blueprint is a connected pipeline', () => {
     assert.equal(res.topology.unfed.length, 0, `${rec.title}: unfed layers`);
     assert.equal(res.topology.dangling.length, 0, `${rec.title}: unconsumed producers`);
     assert.ok(res.topology.islands.length <= 1, `${rec.title}: disconnected`);
+  }
+});
+
+test('the UI bands and gradeOf cannot drift apart', () => {
+  // Every score in 0..100 grades into exactly the band the UI colours use.
+  for (let score = 0; score <= 100; score += 1) {
+    const { gradeKey } = gradeOf(score);
+    const expected =
+      score >= BANDS.ready
+        ? 'ready'
+        : score >= BANDS.viable
+        ? 'viable'
+        : score >= BANDS.work
+        ? 'work'
+        : 'incoherent';
+    assert.equal(gradeKey, expected, `score ${score}`);
   }
 });
 
