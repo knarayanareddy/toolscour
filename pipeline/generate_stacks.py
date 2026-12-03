@@ -23,6 +23,8 @@ import os
 import sys
 from typing import Any, Dict, List, Optional, Set
 
+from compat_roles import classify
+
 STACK_RECIPES: List[Dict[str, Any]] = [
     {
         "id": "autonomous-local-voice-agent",
@@ -30,10 +32,10 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "voice",
         "tagline": "Speak to a fully offline assistant: transcribe locally, reason with a local LLM, and answer with synthetic speech — zero cloud calls, zero token fees.",
         "roles": [
-            {"label": "Audio Transcription (ASR)", "prefer": ["whisper.cpp", "whisper", "faster-whisper", "whisper-timestamped"]},
-            {"label": "Local Reasoning Engine", "prefer": ["llama.cpp", "ollama", "mlx-lm", "lmstudio"]},
-            {"label": "Speech Synthesis (TTS)", "prefer": ["ChatTTS", "CosyVoice", "piper", "Bark", "coqui-ai/TTS"]},
-            {"label": "Streaming Backend API", "prefer": ["fastapi", "litestar", "starlite", "flask"]},
+            {"label": "Audio Transcription (ASR)", "intent": "media", "prefer": ["whisper.cpp", "whisper", "faster-whisper", "whisper-timestamped"]},
+            {"label": "Local Reasoning Engine", "intent": "serving", "prefer": ["llama.cpp", "ollama", "mlx-lm", "lmstudio"]},
+            {"label": "Speech Synthesis (TTS)", "intent": "media", "prefer": ["ChatTTS", "CosyVoice", "piper", "Bark", "coqui-ai/TTS"]},
+            {"label": "Streaming Backend API", "intent": "serving", "prefer": ["fastapi", "litestar", "starlite", "flask"]},
         ],
         "why_it_works": "whisper.cpp and llama.cpp are both dependency-light C++ runtimes that saturate CPU SIMD units; ChatTTS closes the loop with natural prosody. Nothing leaves the machine, so latency stays sub-second and privacy is absolute.",
         "tradeoffs": "CPU-only speech synthesis caps concurrency; expect ~real-time TTS on 8+ cores. A GPU shifts every stage into high throughput.",
@@ -44,10 +46,10 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "rag",
         "tagline": "A production-grade retrieval pipeline over confidential documents: embedded vector storage, high-throughput inference, cross-encoder reranking, and a polished chat UI.",
         "roles": [
-            {"label": "Embedded Vector Storage", "prefer": ["lancedb", "qdrant", "chroma", "sqlite-vec", "pgvector"]},
-            {"label": "High-Throughput Inference", "prefer": ["vllm", "text-generation-inference", "sglang", "ollama"]},
-            {"label": "Embeddings & Reranking", "prefer": ["FlagEmbedding", "bge-m3", "rerankers", "jina-embeddings", "fastembed"]},
-            {"label": "Chat Frontend", "prefer": ["open-webui", "librechat", "chatbox", "lobe-chat"]},
+            {"label": "Embedded Vector Storage", "intent": "store", "prefer": ["lancedb", "qdrant", "chroma", "sqlite-vec", "pgvector"]},
+            {"label": "High-Throughput Inference", "intent": "serving", "prefer": ["vllm", "text-generation-inference", "sglang", "ollama"]},
+            {"label": "Embeddings & Reranking", "intent": "retrieval", "prefer": ["FlagEmbedding", "bge-m3", "rerankers", "jina-embeddings", "fastembed"]},
+            {"label": "Chat Frontend", "intent": "frontend", "prefer": ["open-webui", "librechat", "chatbox", "lobe-chat"]},
         ],
         "why_it_works": "LanceDB embeds beside your app with zero servers; vLLM's PagedAttention keeps GPU memory fragmentation flat under concurrent queries; BGE reranking lifts retrieval precision exactly where enterprise docs are ambiguous.",
         "tradeoffs": "vLLM wants a CUDA/ROCm GPU for its sweet spot; rerankers add 100-300ms per query — cache aggressively.",
@@ -58,10 +60,10 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "code",
         "tagline": "An AI engineering loop that edits real repositories: AST-aware coding agent, local code-tuned model, and ephemeral sandboxes that keep experiments disposable.",
         "roles": [
-            {"label": "AST Code Transformer / Agent", "prefer": ["aider", "SWE-agent", "opencode", "open-interpreter"]},
-            {"label": "Local Coding Model Server", "prefer": ["ollama", "vllm", "llama.cpp", "tabby"]},
-            {"label": "Ephemeral Sandbox Runtime", "prefer": ["docker", "containerd", "podman", "e2b"]},
-            {"label": "Review & Guardrails", "prefer": ["pr-agent", "semgrep", "ruff", "gitleaks"]},
+            {"label": "AST Code Transformer / Agent", "intent": "orchestration", "prefer": ["aider", "SWE-agent", "opencode", "open-interpreter"]},
+            {"label": "Local Coding Model Server", "intent": "serving", "prefer": ["ollama", "vllm", "llama.cpp", "tabby"]},
+            {"label": "Ephemeral Sandbox Runtime", "intent": "sandbox", "prefer": ["docker", "containerd", "podman", "e2b"]},
+            {"label": "Review & Guardrails", "intent": "guardrails", "prefer": ["pr-agent", "semgrep", "ruff", "gitleaks"]},
         ],
         "why_it_works": "Aider's repo-map keeps the LLM grounded in the real AST; DeepSeek-Coder-class models run offline on Ollama; Docker sandboxes make every speculative edit reversible, so the swarm can iterate without fear.",
         "tradeoffs": "Non-deterministic diffs demand a strict test gate before auto-merge; large repos need chunked repo-maps to fit context windows.",
@@ -72,10 +74,10 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "edge",
         "tagline": "Ship a neural camera that classifies and tracks objects on a $30 board or a phone, fully offline.",
         "roles": [
-            {"label": "Compact Vision Model", "prefer": ["ultralytics", "yolov5", "mmpretrain", "efficientvit"]},
-            {"label": "Mobile / Edge Runtime", "prefer": ["ncnn", "executorch", "tflite", "mnn", "media-pipeline"]},
-            {"label": "Quantization & Compression", "prefer": ["llm-compressor", "auto-gptq", "onnxruntime", "brevitas"]},
-            {"label": "Telemetry Dashboard", "prefer": ["fiftyone", "label-studio", "cvat", "grafana"]},
+            {"label": "Compact Vision Model", "intent": "media", "prefer": ["ultralytics", "yolov5", "mmpretrain", "efficientvit"]},
+            {"label": "Mobile / Edge Runtime", "intent": "serving", "prefer": ["ncnn", "executorch", "tflite", "mnn", "media-pipeline"]},
+            {"label": "Quantization & Compression", "intent": "training", "prefer": ["llm-compressor", "auto-gptq", "onnxruntime", "brevitas"]},
+            {"label": "Telemetry Dashboard", "intent": "evaluation", "prefer": ["fiftyone", "label-studio", "cvat", "grafana"]},
         ],
         "why_it_works": "INT8 post-training quantization shrinks vision models 4x with <1% accuracy loss; NCNN/MNN run kernel-fused graphs on ARM NEON without a heavyweight framework; FiftyOne closes the data loop.",
         "tradeoffs": "Quantization-aware training is needed for accuracy-critical classes; NPU offload varies by vendor SDK.",
@@ -86,10 +88,10 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "training",
         "tagline": "Turn a general open-weights model into a domain expert: efficient LoRA adapters, distributed training backbone, and alignment pass.",
         "roles": [
-            {"label": "Open Weights Base Model", "prefer": ["transformers", "llama-models", "gemma", "mlx-examples", "open-weight repos"]},
-            {"label": "PEFT Fine-Tuning Engine", "prefer": ["unsloth", "axolotl", "peft", "llama-factory"]},
-            {"label": "Distributed Training Backbone", "prefer": ["DeepSpeed", "torchtitan", "Megatron-LM", "accelerate"]},
-            {"label": "Alignment (DPO/RLHF) Runner", "prefer": ["trl", "OpenRLHF", "alignment-handbook", "axolotl"]},
+            {"label": "Open Weights Base Model", "intent": "base-model", "prefer": ["transformers", "llama-models", "gemma", "mlx-examples", "open-weight repos"]},
+            {"label": "PEFT Fine-Tuning Engine", "intent": "training", "prefer": ["unsloth", "axolotl", "peft", "llama-factory"]},
+            {"label": "Distributed Training Backbone", "intent": "training", "prefer": ["DeepSpeed", "torchtitan", "Megatron-LM", "accelerate"]},
+            {"label": "Alignment (DPO/RLHF) Runner", "intent": "training", "prefer": ["trl", "OpenRLHF", "alignment-handbook", "axolotl"]},
         ],
         "why_it_works": "Unsloth fuses LoRA kernels for 2x throughput; DeepSpeed ZeRO shards optimizer state across GPUs; TRL's DPO gives alignment without the PPO instability tax.",
         "tradeoffs": "LoRA adapters trade some ceiling quality for 10-100x cheaper training; full pre-training stays out of reach without a cluster.",
@@ -100,10 +102,10 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "agents",
         "tagline": "Instrument, evaluate, and guardrail your agent fleet: traces for every tool call, regression evals before every deploy.",
         "roles": [
-            {"label": "Agent Orchestration Runner", "prefer": ["langgraph", "autogen", "crewai", "smolagents"]},
-            {"label": "LLM Trace Telemetry", "prefer": ["langfuse", "phoenix", "opentelemetry-python", "lunary"]},
-            {"label": "Evaluation Harness", "prefer": ["lm-evaluation-harness", "ragas", "deepeval", "promptfoo"]},
-            {"label": "Guardrails Layer", "prefer": ["guardrails", "llm-guard", "NeMo-Guardrails", "rebuff"]},
+            {"label": "Agent Orchestration Runner", "intent": "orchestration", "prefer": ["langgraph", "autogen", "crewai", "smolagents"]},
+            {"label": "LLM Trace Telemetry", "intent": "tracing", "prefer": ["langfuse", "phoenix", "opentelemetry-python", "lunary"]},
+            {"label": "Evaluation Harness", "intent": "evaluation", "prefer": ["lm-evaluation-harness", "ragas", "deepeval", "promptfoo"]},
+            {"label": "Guardrails Layer", "intent": "guardrails", "prefer": ["guardrails", "llm-guard", "NeMo-Guardrails", "rebuff"]},
         ],
         "why_it_works": "LangGraph's explicit state machine makes every hop traceable; Langfuse stores traces cheaply and self-hosts; eval harnesses turn prompt regressions into red builds before users notice.",
         "tradeoffs": "Trace storage grows with agent verbosity — sample high-volume spans; guardrail filters add ~50ms per call.",
@@ -177,6 +179,8 @@ def build_stacks(corpus_path: str, out_path: str, packed_path: Optional[str] = N
                     "stars": repo.get("stars", 0),
                     "language": repo.get("language"),
                     "domain": repo.get("domain"),
+                    "role": classify(repo),
+                    "intent": role.get("intent"),
                     "hook": (repo.get("beginner_intel") or {}).get("what_it_does") or repo.get("description", ""),
                 })
             else:
@@ -185,6 +189,7 @@ def build_stacks(corpus_path: str, out_path: str, packed_path: Optional[str] = N
                 unresolved_total += 1
                 resolved.append({
                     "role": role["label"],
+                    "intent": role.get("intent"),
                     "found": False,
                     "prefer": role["prefer"],
                     "reference": role["prefer"][0] if role["prefer"] else None,

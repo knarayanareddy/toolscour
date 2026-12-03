@@ -8,6 +8,7 @@ import {
   Gauge, Filter
 } from 'lucide-react';
 import Stack3DVisualizer from './Stack3DVisualizer.jsx';
+import { scoreStack, scorePair, gradeOf, intentForSlot } from './compatEngine.js';
 
 const AI_DOMAINS = {
   models: 'Foundation Models & Weights',
@@ -166,14 +167,14 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
               r.name.toLowerCase() === pref.toLowerCase() ||
               `${r.owner}/${r.name}`.toLowerCase() === pref.toLowerCase()
           );
-          if (hit) return { role: role.label, repo: hit };
+          if (hit) return { role: role.label, intent: role.intent ?? null, repo: hit };
         }
-        return { role: role.label, repo: null, reference: role.prefer[0] };
+        return { role: role.label, intent: role.intent ?? null, repo: null, reference: role.prefer[0] };
       }
       // Client template layer: highest-adoption tool in the category (repos are
       // star-sorted), never a random draw.
       const pool = categorized[role.category] || repos;
-      return { role: role.label, repo: pool[0] || repos[0] || null };
+      return { role: role.label, intent: null, repo: pool[0] || repos[0] || null };
     });
     return { template: recipe, components };
   };
@@ -219,135 +220,73 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
   };
 
   // ------------------------------------------------------------------
-  // MULTI-DIMENSIONAL ARCHITECTURAL COMPATIBILITY TEST ENGINE
+  // PRESCRIPTIVE INTEGRATION ANALYSIS
+  // Architecture comes from the declared layers; evidence comes from the
+  // tools (interop protocols, transport class, licence tier, hardware).
+  // See web/src/compatEngine.js for the model and web/tests for its limits.
   // ------------------------------------------------------------------
   const customPoolAnalysis = useMemo(() => {
-    const selectedRepos = customPool
-      .map((slot) => ({ role: slot.role, repo: slot.repoId ? repoMap.get(slot.repoId) : null }))
+    const items = customPool
+      .map((slot) => ({
+        repo: slot.repoId ? repoMap.get(slot.repoId) : null,
+        intent: intentForSlot(slot.role),
+        role: slot.repoId ? repoMap.get(slot.repoId)?.role : null,
+        layerLabel: slot.role,
+      }))
       .filter((item) => item.repo);
 
-    if (selectedRepos.length === 0) {
-      return { score: 0, grade: 'Empty', gradeColor: 'text-stone-500', selectedCount: 0, matrix: [], positiveSignals: [], frictions: [], runtimeHarmonies: [], items: [] };
+    const selectedCount = items.length;
+    if (selectedCount === 0) {
+      return {
+        score: 0, grade: 'Empty', gradeKey: 'empty', gradeColor: 'text-stone-500',
+        selectedCount: 0, matrix: [], positiveSignals: [], frictions: [],
+        redundancy: [], misfits: [], coverage: { distinctRoles: 0, declaredIntents: 0, components: 0 },
+      };
     }
 
-    const positiveSignals = [];
-    const frictions = [];
-    const matrix = [];
+    const result = scoreStack(items);
 
-    for (let i = 0; i < selectedRepos.length; i++) {
-      for (let j = i + 1; j < selectedRepos.length; j++) {
-        const a = selectedRepos[i].repo;
-        const b = selectedRepos[j].repo;
+    const matrix = result.pairs.map((p) => ({
+      nodeA: p.a.repo,
+      nodeB: p.b.repo,
+      roleA: p.a.layerLabel,
+      roleB: p.b.layerLabel,
+      score: p.score,
+      status: p.seam ? (p.score >= 80 ? 'Strong seam' : p.score >= 65 ? 'Workable seam' : 'Weak seam') : 'No direct seam',
+      isSeam: p.seam,
+      notes: p.notes,
+    }));
 
-        // A tool cannot integrate with itself: drop duplicate selections rather
-        // than scoring the same record against itself as "High Synergy".
-        if (a.id === b.id) continue;
+    const positiveSignals = result.pairs
+      .filter((p) => p.seam && p.score >= 75)
+      .flatMap((p) => p.notes.map((n) => ({ pair: `${p.a.repo.name} ↔ ${p.b.repo.name}`, desc: n })));
 
-        let pairScore = 40;
-        let pairStatus = 'Compatible';
-        const pairNotes = [];
+    const frictions = [...result.frictions];
+    result.redundancy.forEach((r) =>
+      frictions.push({
+        type: 'Redundant role',
+        pair: r.members.join(' + '),
+        desc: `Two components fill the same role (${r.role}) and one sits in an undeclared layer — you would deploy the same function twice.`,
+      })
+    );
+    result.misfits.forEach((m) =>
+      frictions.push({
+        type: 'Layer mismatch',
+        pair: m.tool,
+        desc: `Classified as ${m.role}; the "${m.layer}" layer expects ${m.accepts.join(' or ')}.`,
+      })
+    );
 
-        // 1. Runtime harmony
-        const langA = (a.language || 'Other').toLowerCase();
-        const langB = (b.language || 'Other').toLowerCase();
+    const gradeColor = {
+      ready: 'text-emerald-600',
+      viable: 'text-ion-400',
+      work: 'text-star-700',
+      incoherent: 'text-rose-600',
+      empty: 'text-stone-500',
+      single: 'text-stone-500',
+    }[result.gradeKey] || 'text-stone-500';
 
-        if (langA === langB && langA !== 'other') {
-          pairScore += 25;
-          pairNotes.push(`Native ${a.language} ecosystem: direct in-process binding without FFI overhead.`);
-        } else if (
-          (langA === 'python' && ['rust', 'c++', 'c', 'cuda'].includes(langB)) ||
-          (langB === 'python' && ['rust', 'c++', 'c', 'cuda'].includes(langA))
-        ) {
-          pairScore += 18;
-          pairNotes.push(`High-performance C-extension / PyO3 binding accelerates the Python layer.`);
-        } else {
-          pairScore -= 10;
-          pairNotes.push('IPC / Network protocol bridge required (HTTP, gRPC, or sockets).');
-          frictions.push({
-            pair: `${a.name} (${a.language}) ↔ ${b.name} (${b.language})`,
-            type: 'Network / IPC Boundary',
-            desc: 'Requires serialized communication across processes.'
-          });
-        }
-
-        // 2. Shared accelerator hardware
-        const sharedAcc = (a.accelerators || []).filter((x) => (b.accelerators || []).includes(x));
-        if (sharedAcc.length > 0) {
-          pairScore += 20;
-          const note = `Co-accelerated on ${sharedAcc[0]} — both tools saturate the same hardware.`;
-          pairNotes.push(note);
-          positiveSignals.push({ pair: `${a.name} ↔ ${b.name}`, desc: note });
-        }
-
-        // 3. Shared engineering primitives
-        const sharedPrims = (a.primitives || []).filter((p) => (b.primitives || []).includes(p));
-        if (sharedPrims.length > 0) {
-          pairScore += 15;
-          const note = `Aligned on engineering primitive [${sharedPrims.join(', ')}].`;
-          pairNotes.push(note);
-          positiveSignals.push({ pair: `${a.name} ↔ ${b.name}`, desc: note });
-        }
-
-        // 4. Ecosystem compatibility (OpenAI API, HF, GGUF, LangChain...)
-        const sharedCompat = (a.compatibility || []).filter((c) => (b.compatibility || []).includes(c));
-        if (sharedCompat.length > 0) {
-          pairScore += 12;
-          pairNotes.push(`Shared interop surface: ${sharedCompat.join(', ')}.`);
-        }
-
-        // 5. Subsystem adjacency (same architectural neighborhood)
-        if (a.subsystem && a.subsystem === b.subsystem && a.subsystem !== 'General') {
-          pairScore += 8;
-          pairNotes.push(`Same subsystem (${a.subsystem}): shared data contracts and conventions.`);
-        }
-
-        // 6. License reciprocity
-        const licA = (a.license || '').toLowerCase();
-        const licB = (b.license || '').toLowerCase();
-        const copyleftA = licA.includes('gpl') && !licA.includes('lgpl');
-        const copyleftB = licB.includes('gpl') && !licB.includes('lgpl');
-        if (copyleftA !== copyleftB && (copyleftA || copyleftB)) {
-          pairScore -= 20;
-          frictions.push({
-            pair: `${a.name} (${a.license}) ↔ ${b.name} (${b.license})`,
-            type: 'License Reciprocity Asymmetry',
-            desc: 'Copyleft terms may mandate open-sourcing statically linked proprietary code.'
-          });
-        }
-
-        pairScore = Math.max(5, Math.min(100, pairScore));
-        if (pairScore >= 75) pairStatus = 'High Synergy';
-        else if (pairScore >= 50) pairStatus = 'Compatible';
-        else pairStatus = 'Friction Warning';
-
-        matrix.push({
-          nodeA: a, nodeB: b,
-          roleA: selectedRepos[i].role, roleB: selectedRepos[j].role,
-          score: pairScore, status: pairStatus, notes: pairNotes
-        });
-      }
-    }
-
-    // Total = weighted mean of pair scores, biased toward the weakest link.
-    // (A chain is only as strong as its weakest integration seam.) This stays
-    // bounded regardless of stack size — no accumulation-driven saturation.
-    let totalScore;
-    if (matrix.length === 0) {
-      totalScore = 50; // single tool: no pairs to score yet
-    } else {
-      const scores = matrix.map((m) => m.score);
-      const mean = scores.reduce((s, v) => s + v, 0) / scores.length;
-      const weakest = Math.min(...scores);
-      totalScore = Math.round(Math.max(5, Math.min(99, 0.7 * mean + 0.3 * weakest)));
-    }
-    let grade = 'Production Viable (Standard IPC)';
-    let gradeColor = 'text-ion-400';
-    if (matrix.length === 0) { grade = 'Add another tool to score synergies'; gradeColor = 'text-stone-500'; }
-    else if (totalScore >= 80) { grade = 'High Architectural Synergy'; gradeColor = 'text-emerald-600'; }
-    else if (totalScore < 40) { grade = 'High Coupling / License Conflict'; gradeColor = 'text-rose-600'; }
-    else if (totalScore < 60) { grade = 'Architectural Friction Detected'; gradeColor = 'text-star-700'; }
-
-    return { score: totalScore, grade, gradeColor, selectedCount: selectedRepos.length, matrix, positiveSignals, frictions, items: selectedRepos };
+    return { ...result, gradeColor, selectedCount, matrix, positiveSignals, frictions };
   }, [customPool, repoMap]);
 
   // Guided cascading candidates per slot
@@ -364,39 +303,52 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
 
     if (!enableGuidedCascading || slotIdx === 0) return base.slice(0, 45);
 
+    const intent = intentForSlot(slot.role);
     const upstream = customPool
       .slice(0, slotIdx)
-      .map((s) => (s.repoId ? repoMap.get(s.repoId) : null))
-      .filter(Boolean);
+      .map((s) => ({
+        repo: s.repoId ? repoMap.get(s.repoId) : null,
+        intent: intentForSlot(s.role),
+      }))
+      .filter((u) => u.repo);
 
     if (upstream.length === 0) return base.slice(0, 45);
 
+    // Rank candidates by the *seam* score against the layers already chosen,
+    // using the same engine that scores the finished stack.
     const scored = base.map((cand) => {
-      let score = 0;
-      let reason = 'Standard REST/IPC compatible';
-      upstream.forEach((up) => {
-        const sharedAcc = (cand.accelerators || []).filter((x) => (up.accelerators || []).includes(x));
-        if (sharedAcc.length > 0) {
-          score += 30;
-          reason = `Co-accelerated (${sharedAcc[0]}) with ${up.name}`;
-        }
-        const sharedPrim = (cand.primitives || []).filter((p) => (up.primitives || []).includes(p));
-        if (sharedPrim.length > 0) {
-          score += 25;
-          reason = `Shared [${sharedPrim[0]}] with ${up.name}`;
-        }
-        if ((up.language || '').toLowerCase() === (cand.language || '').toLowerCase() && cand.language !== 'Other') {
-          score += 20;
-          if (reason.startsWith('Standard')) reason = `Shared runtime (${cand.language}) with ${up.name}`;
-        }
-      });
-      score += Math.log10(Math.max(cand.stars, 1)) * 2;
-      return { ...cand, synergyScore: score, synergyReason: reason };
+      const seams = upstream.map((u) =>
+        scorePair(
+          { ...cand, role: cand.role },
+          { ...u.repo, role: u.repo.role },
+          { intentA: intent, intentB: u.intent }
+        )
+      );
+      if (seams.length === 0) return { ...cand, synergyScore: 0, synergyReason: 'No upstream layer' };
+      const avg = seams.reduce((sum, r) => sum + r.score, 0) / seams.length;
+      const best = seams.reduce((a, b) => (b.score > a.score ? b : a), seams[0]);
+      return {
+        ...cand,
+        synergyScore: avg,
+        synergyReason:
+          best.score >= 70
+            ? `Seam ${best.score}: ${best.notes[0] || 'direct integration'}`
+            : `Seam ${best.score}: ${best.frictions[0]?.type || 'generic integration'}`,
+      };
     });
 
     scored.sort((a, b) => b.synergyScore - a.synergyScore);
     return scored.slice(0, 45);
   };
+
+  // Same engine, applied to the curated blueprint the user is looking at.
+  const blueprintAnalysis = useMemo(() => {
+    if (!activeStack) return null;
+    const items = activeStack.components
+      .filter((c) => c.repo)
+      .map((c) => ({ repo: c.repo, intent: c.intent ?? null, role: c.repo.role, layerLabel: c.role }));
+    return items.length ? scoreStack(items) : null;
+  }, [activeStack]);
 
   const GOALS = ['all', ...Array.from(new Set(allRecipes.map((r) => r.goal).filter(Boolean)))];
 
@@ -414,14 +366,15 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                 Live AI Stack Pooling &amp; Compatibility Test Harness
               </span>
               <span className="text-xs text-stone-500">&bull;</span>
-              <span className="text-xs text-stone-500">Deterministic pairwise verification across {repos.length.toLocaleString()} tools</span>
+              <span className="text-xs text-stone-500">Prescriptive seam analysis across {repos.length.toLocaleString()} tools</span>
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">
               Test &amp; Pool Your Custom AI Stack
             </h2>
             <p className="text-xs sm:text-sm text-stone-600 mt-1 max-w-3xl leading-relaxed">
-              Drop any tool into each architectural layer. The engine verifies runtime boundaries, shared
-              accelerator hardware, engineering primitives, and license reciprocity to score the stack.
+              Declare the layers, pick the tools. The engine checks whether the seams carry real interop
+              evidence (OpenAI API, GGUF, gRPC, OpenTelemetry), whether a library must be bound in-process,
+              whether licences block distribution, and whether two components are really the same role.
             </p>
           </div>
 
@@ -604,7 +557,7 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                   <span className={`text-xs font-semibold ${customPoolAnalysis.gradeColor}`}>{customPoolAnalysis.grade}</span>
                   <span className="text-stone-400">&bull;</span>
                   <span className="text-xs text-stone-500">
-                    {customPoolAnalysis.selectedCount} of {customPool.length} Layers Verified
+                    {customPoolAnalysis.selectedCount} of {customPool.length} layers filled
                   </span>
                 </div>
               </div>
@@ -613,8 +566,10 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
             <div className="w-full sm:w-60 bg-paper-200 h-2.5 rounded-full overflow-hidden p-0.5">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
-                  customPoolAnalysis.score >= 75
+                  customPoolAnalysis.score >= 80
                     ? 'bg-emerald-500'
+                    : customPoolAnalysis.score >= 65
+                    ? 'bg-ion-400'
                     : customPoolAnalysis.score >= 50
                     ? 'bg-star-500'
                     : 'bg-rose-500'
@@ -628,7 +583,7 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">
               <Workflow className="w-4 h-4 text-star-700" />
-              <span>Pairwise Architectural Bridge Analysis</span>
+              <span>Seam-by-seam Integration Analysis</span>
             </h4>
 
             {customPoolAnalysis.matrix.length === 0 ? (
@@ -636,7 +591,12 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {customPoolAnalysis.matrix.map((item, idx) => (
-                  <div key={idx} className="bg-paper-200 border border-paper-300 rounded-xl p-3.5 space-y-2">
+                  <div
+                    key={idx}
+                    className={`bg-paper-200 border rounded-xl p-3.5 space-y-2 ${
+                      item.isSeam ? 'border-paper-300' : 'border-paper-300/60 opacity-70'
+                    }`}
+                  >
                     <div className="flex items-center justify-between text-xs font-bold text-stone-900">
                       <div className="flex items-center gap-1.5">
                         <span className="text-stone-800">{item.nodeA.name}</span>
@@ -644,15 +604,19 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                         <span className="text-stone-800">{item.nodeB.name}</span>
                       </div>
                       <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-semibold ${
-                          item.score >= 75
-                            ? 'bg-emerald-100 text-emerald-700 border border-emerald-500/30'
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-semibold border ${
+                          !item.isSeam
+                            ? 'bg-paper-300/60 text-stone-500 border-paper-400'
+                            : item.score >= 80
+                            ? 'bg-emerald-100 text-emerald-700 border-emerald-500/30'
+                            : item.score >= 65
+                            ? 'bg-ion-500/15 text-ion-400 border-ion-500/30'
                             : item.score >= 50
-                            ? 'bg-star-500/15 text-star-600 border border-star-500/30'
-                            : 'bg-amber-100 text-star-600 border border-amber-500/30'
+                            ? 'bg-star-500/15 text-star-600 border-star-500/30'
+                            : 'bg-rose-100 text-rose-700 border-rose-500/30'
                         }`}
                       >
-                        {item.status} ({item.score}%)
+                        {item.status} ({item.score})
                       </span>
                     </div>
 
@@ -675,10 +639,10 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
             <div className="bg-paper-200 border border-emerald-500/30 rounded-xl p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-emerald-600 font-bold text-xs uppercase tracking-wider">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Verified Hardware &amp; Primitive Synergies ({customPoolAnalysis.positiveSignals.length})</span>
+                <span>Interop &amp; Cohesion Evidence ({customPoolAnalysis.positiveSignals.length})</span>
               </div>
               {customPoolAnalysis.positiveSignals.length === 0 ? (
-                <p className="text-[11px] text-stone-500 italic">No shared accelerator/primitive optimizations detected.</p>
+                <p className="text-[11px] text-stone-500 italic">No shared interop surface detected — these seams are generic HTTP/JSON integration.</p>
               ) : (
                 <div className="space-y-1.5 max-h-36 overflow-y-auto">
                   {customPoolAnalysis.positiveSignals.map((sig, sIdx) => (
@@ -726,6 +690,23 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                 </span>
                 <span className="text-xs text-stone-500">&bull;</span>
                 <span className="text-xs text-stone-500">Synergetic AI tool pairings</span>
+                {blueprintAnalysis && (
+                  <>
+                    <span className="text-xs text-stone-500">&bull;</span>
+                    <span
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                        blueprintAnalysis.score >= 80
+                          ? 'bg-emerald-100 text-emerald-700 border-emerald-500/30'
+                          : blueprintAnalysis.score >= 65
+                          ? 'bg-ion-500/15 text-ion-400 border-ion-500/30'
+                          : 'bg-star-500/15 text-star-600 border-star-500/30'
+                      }`}
+                      title="Scored by the same prescriptive engine as the sandbox above"
+                    >
+                      Integration {blueprintAnalysis.score}/100 · {gradeOf(blueprintAnalysis.score).grade}
+                    </span>
+                  </>
+                )}
               </div>
               <h3 className="font-display text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">{activeStack.template.title}</h3>
               <p className="text-xs sm:text-sm text-stone-600 mt-1 max-w-3xl leading-relaxed">

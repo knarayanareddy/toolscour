@@ -136,7 +136,8 @@ export default function App() {
         return res.json();
       })
       .then((packed) => {
-        const { domains, subsystems, languages, accelerators, quantization, rows } = packed;
+        const { domains, subsystems, languages, accelerators, quantization,
+                roles, license_tiers, rows } = packed;
         const accLookup = accelerators || {};
         const quantLookup = quantization || {};
 
@@ -159,6 +160,9 @@ export default function App() {
             description: r[12] || '',
             pushedDay: typeof r[13] === 'number' ? r[13] : -1, // days since last push (at index build time)
             isSkill: r[14] === 1, // Agent Skill Pack (ships SKILL.md capability packages)
+            role: (roles || {})[String(r[15])] || 'docs', // architectural role (compat engine)
+            licenseTier: (license_tiers || {})[String(r[16])] || 'Unknown / Unspecified',
+            compatibility: r[17] || [], // interop surfaces (OpenAI API, GGUF, OTel…)
             url: `https://github.com/${r[2]}/${r[1]}`,
             shard: slugify(domName)
           };
