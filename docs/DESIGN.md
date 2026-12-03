@@ -28,7 +28,7 @@ product. Inverting dark-mode-by-default is the deliberate anti-cliche move.
 | `star-700`   | `#a3690d` | Gold as INK on paper: text, icons, focus rings, corner ticks. Star counts share it — the star is the product's unit. |
 | `ion`        | `#4cc9b8` | Telemetry accent inside dark canvases ONLY.                 |
 | text         | stone ramp| Body `stone-800/900`, secondary `stone-600`, micro `stone-500` |
-| spectrum     | 10 hues   | One hue per AI domain — **data color only** (chips, dots, 3D nodes). Never decoration. **v4 retune: zero violet anywhere** (Foundation Models moved cobalt `#3b5bdb`; violet had colonized 61% of the corpus). Hues de-collided: no amber-vs-gold, green-vs-emerald, or cyan-vs-sky pairs. |
+| spectrum     | 10 hues   | One hue per AI domain — **data color only** (chips, dots, 3D nodes). Never decoration. **v4 retune: zero violet anywhere** (Foundation Models moved cobalt `#3b5bdb`; violet had colonized 61% of the corpus). Hues de-collided: no amber-vs-gold, green-vs-emerald, or cyan-vs-sky pairs. **v5 (Dec 2026): sector rebalance keeps exactly 10 hues** — the brown `#7f5539` slot moved from Edge AI to *AI Frameworks, Apps & Product Builders*; Edge AI folded into Inference (teal). No 11th hue was needed, so the palette lock holds. |
 | terminal ink | `#101317` | CLI quickstart blocks: dark ink stamps on paper.            |
 
 Rules:

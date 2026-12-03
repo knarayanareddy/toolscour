@@ -1,6 +1,6 @@
 # AI ToolScour 🛰️
 
-**Interactive 3D spatial explorer & architecture intelligence platform for 11,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
+**Interactive 3D spatial explorer & architecture intelligence platform for 9,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
 
 AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosystem — foundation models, inference engines, agent frameworks, vector stores, fine-tuning stacks, **Agent Skill Packs (SKILL.md collections)**, and more — into a zero-cost static experience: sub-5ms tokenized search, a 60 FPS 3D knowledge galaxy, and a synergetic stack architect that scores your AI pipeline for hardware, primitive, and license compatibility.
 
@@ -15,7 +15,7 @@ AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosyst
 | --- | --- |
 | **Two-Tier Sharded Index** | Tier 1 `catalog-packed.json` (dictionary-encoded, < 1.8 MB gzip) + 10 lazy-loaded Tier 2 domain shards |
 | **Sub-5ms Tokenized Search** | Full in-browser search across every tool, hook, primitive, accelerator, and quantization format |
-| **10 AI Domain Sectors** | Models & Weights · Inference & Serving · Agents & Swarms · RAG & Vectors · Fine-Tuning & Alignment · Observability & Evals · Code AI · Creative AI · Robotics · Edge AI |
+| **10 AI Domain Sectors** | Models & Weights · Inference & Serving · Agents & Swarms · RAG & Vectors · Fine-Tuning & Alignment · Observability & Evals · Code AI · Creative AI · Robotics · Apps & Frameworks |
 | **Hardware Taxonomy** | Accelerator detection (CUDA, ROCm, Metal, Vulkan, WebGPU, SIMD…) + quantization formats (GGUF, GPTQ, AWQ, EXL2, FP8…) |
 | **3D Knowledge Galaxy** | Custom 60 FPS Canvas projection (no Three.js weight): domain planetary clusters, galaxy spiral, smooth fly-to camera, multi-hop neighborhood bridges |
 | **AI Stack Architect** | Pipeline-generated blueprints (voice agents, private RAG, code swarms…) + live compatibility test harness with 3D stack constellation |
@@ -92,14 +92,14 @@ npm run dev        # dev server on :5173
 npm run build      # production bundle -> web/dist
 ```
 
-The corpus is committed (`web/public/`), so the frontend runs without re-harvesting: **15,009 repos harvested, 11,408 published** (3,601 non-AI repos are excluded at shard time by the AI-relevance gate — see `pipeline/taxonomy_ai.py`). The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 99 topic/star/freshness slices, AI-gated).
+The corpus is committed (`web/public/`), so the frontend runs without re-harvesting: **15,009 repos harvested, 9,125 published.** 3,601 non-AI repos are excluded by the AI-relevance gate, and 2,283 stale repos (dormant 2–3 years below a star floor, landmarks protected) are evicted at shard time — see `pipeline/taxonomy_ai.py` and `pipeline/shard_builder.py`. Pass `--keep-non-ai` / `--keep-stale` to disable either filter. The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 99 topic/star/freshness slices, AI-gated).
 
 ---
 
 ## 🧠 The 10 AI Domain Sectors
 
 1. **Foundation Models & Weights** — Dense LLMs, MoE, SLMs, VLMs, speech, video & diffusion
-2. **Local Inference Engines & Model Serving** — llama.cpp-class runtimes, vLLM/TGI GPU servers, MLX, ONNX, WebGPU
+2. **Local Inference Engines & Model Serving** — llama.cpp-class runtimes, vLLM/TGI GPU servers, MLX, ONNX, WebGPU, ExecuTorch/NCNN/TFLite, TinyML
 3. **Agentic Frameworks & Multi-Agent Swarms** — LangGraph/AutoGen/CrewAI runners, sandboxes, tool registries, MCP servers
 4. **Vector Databases & Retrieval (RAG)** — Qdrant/Milvus/Chroma, embedded engines, rerankers, chunkers
 5. **Fine-Tuning, Pre-Training & Alignment** — LoRA/QLoRA, DeepSpeed/Megatron, RLHF/DPO/PPO, synthetic data
@@ -107,7 +107,7 @@ The corpus is committed (`web/public/`), so the frontend runs without re-harvest
 7. **Autonomous Code Generation & IDE Intelligence** — Continue/Aider/Tabby, AST transformers, terminal agents
 8. **Synthetic Media, Audio & Creative AI** — TTS/voice cloning, music synthesis, ComfyUI, avatars
 9. **Robotics, Embodied AI & World Models** — VLA policies, MuJoCo/Isaac bindings, SLAM, world models
-10. **Edge AI, Mobile & Embedded Runtimes** — ExecuTorch/NCNN/TFLite, TinyML, embedded vision
+10. **AI Frameworks, Apps & Product Builders** — full-stack AI frameworks, end-user apps, SDKs, low-code builders, templates *(mobile/embedded runtimes folded into Inference & Serving in Dec 2026: on-device inference is local inference, and the standalone sector held only 97 records)*
 
 ---
 

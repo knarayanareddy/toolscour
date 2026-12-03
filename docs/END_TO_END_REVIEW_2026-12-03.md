@@ -281,3 +281,88 @@ remains the catch-all for *AI* repos with no domain-specific signal — that
 is 5,827 records, still the largest bucket. Splitting it (e.g. "AI
 frameworks & libraries") would change the locked 10-domain design and is
 left as a product decision, not a silent data edit.
+
+---
+
+## 8. Follow-up shipped: Foundation catch-all + stale tail (PR #67)
+
+Both items left open in §7 and §3 are now closed.
+
+### 8.1 Foundation Models & Weights was still a catch-all (51% of the catalog)
+
+The AI-relevance gate removed *non-AI* repos from Foundation, but every
+*AI* repo without domain-specific vocabulary still fell through to it —
+2,554 applications, 284 frameworks, 292 libraries, 326 runtimes. The
+taxonomy simply had no sector for "AI apps and frameworks".
+
+**The product call.** An 11th sector was not viable: `docs/DESIGN.md`
+locks a **10-hue data spectrum** with violet banned, and the 10 existing
+hues already cover the wheel — an 11th would collide or reintroduce
+violet. So the sector list was **rebalanced inside the 10-hue budget**:
+
+- **Retired:** *Edge AI, Mobile & Embedded Runtimes* (only 97 records,
+  0.9%). Its keywords and subsystems were folded into *Local Inference
+  Engines & Model Serving* — on-device inference *is* local inference —
+  adding three subsystems: Mobile & On-Device Runtimes, Microcontroller &
+  Embedded AI, Embedded Vision & Accelerators.
+- **Promoted:** **AI Frameworks, Apps & Product Builders** into the freed
+  slot (brown `#7f5539`, reused so no new hue is introduced), with five
+  subsystems: Full-Stack AI Frameworks, AI Applications & End-User
+  Products, Libraries & SDKs, Low-Code & No-Code Builders, Templates &
+  Starters.
+- **Artifact routing:** when an AI repo has *zero* domain vocabulary, its
+  artifact class now decides — apps/frameworks/libraries/CLIs/templates →
+  the new sector; serving runtimes → Inference; skill packs → Agentic;
+  models/weights/curated model lists → Foundation.
+
+| Sector | Before | After |
+|---|---|---|
+| Foundation Models & Weights | 5,827 (51.1%) | **1,714 (18.8%)** |
+| AI Frameworks, Apps & Product Builders | — | **2,323 (25.5%)** |
+| Agentic Frameworks | 2,808 | 2,702 (29.6%) |
+| Local Inference (+ Edge AI) | 621 + 97 | 754 (8.3%) |
+| Edge AI | 97 | *retired — folded into Inference* |
+
+Foundation now contains what its name says: models, weights, checkpoints
+and curated model lists.
+
+**Precision bug found while validating:** the strong signal `gpt` was
+matching the **GPT partition table**, which let bootloaders into the
+catalog (`Limine-Bootloader/Limine`). `gemini` (a crypto exchange),
+`mistral` (a wind) and `grok` ("understand") are ambiguous the same way.
+All four were demoted from decisive signals/topic slugs to weak signals.
+
+### 8.2 Stale tail never pruned (3,259 repos last pushed >2y ago)
+
+Merges are additive by design, so dead projects accumulated forever.
+Added a tiered eviction policy to `shard_builder.py`:
+
+| Condition | Action |
+|---|---|
+| stale > 2y **and** < 2,000★ | evicted |
+| stale > 3y **and** < 5,000★ | evicted |
+| ≥ 5,000★ | kept (archived but still canonical) |
+| hand-curated `LANDMARK_INTEL` entry | always kept |
+| unknown push date (HF artifacts) | kept |
+
+Result: **2,283 evicted** (median 879★, mostly 2019–2023), 100 landmark
+repos ≥5k★ retained. Invariants are asserted at shard time and verified:
+0 records with `>3y & <5k★`, 0 with `>2y & <2k★`. `--keep-stale` disables
+the policy.
+
+### 8.3 Final state
+
+| Metric | Start of session | Now |
+|---|---|---|
+| Harvested corpus | 13,652 | 15,009 |
+| Published catalog | 13,652 (polluted) | **9,125 (curated)** |
+| Non-AI in catalog | 6,335 in Foundation | **0** |
+| Foundation share | 58.5% | **18.8%** |
+| Stale >2y in catalog | 3,259 | **100** (all ≥5k★ landmarks) |
+| Tier-1 gzip | 902 KB | **624 KB (34.7% of budget)** |
+| Pipeline tests | 0 | **17, green** |
+| Domain shards | 11 (incl. Other) | **10** |
+
+Published = 15,009 harvested − 3,601 non-AI − 2,283 stale. Both filters
+are explicit, reversible (`--keep-non-ai`, `--keep-stale`) and asserted in
+CI, and the raw corpus keeps every excluded row for auditability.
