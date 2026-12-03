@@ -21,7 +21,7 @@ Example blueprints (from the methodology spec):
 import json
 import os
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 STACK_RECIPES: List[Dict[str, Any]] = [
     {
@@ -118,6 +118,21 @@ def load_corpus(path: str) -> List[Dict[str, Any]]:
         return json.load(f)
 
 
+def load_published_ids(path: str) -> Optional[Set[int]]:
+    """Ids that actually ship in the Tier-1 index.
+
+    The raw corpus keeps non-AI and sub-500★ repositories for traceability, but
+    the explorer only renders published rows. A blueprint resolved against the
+    raw corpus can therefore point at a repo the UI cannot find — it then falls
+    back to an unrelated tool. Resolve against what ships, or not at all.
+    """
+    if not os.path.exists(path):
+        return None
+    with open(path, "r", encoding="utf-8") as f:
+        packed = json.load(f)
+    return {row[0] for row in packed.get("rows", [])}
+
+
 def resolve_repo(corpus: List[Dict[str, Any]], preferred: List[str]) -> Optional[Dict[str, Any]]:
     """Match a role to a corpus repo by name preference, case-insensitive."""
     by_name = {}
@@ -131,11 +146,23 @@ def resolve_repo(corpus: List[Dict[str, Any]], preferred: List[str]) -> Optional
     return None
 
 
-def build_stacks(corpus_path: str, out_path: str):
+def build_stacks(corpus_path: str, out_path: str, packed_path: Optional[str] = None):
     corpus = load_corpus(corpus_path)
-    print(f"🧩 Generating synergetic stack blueprints from {len(corpus)} tools...")
+    packed_path = packed_path or os.path.join(os.path.dirname(corpus_path), "catalog-packed.json")
+    published = load_published_ids(packed_path)
+
+    if published is None:
+        print(f"⚠️  {packed_path} not found — resolving against the raw corpus. "
+              "Run shard_builder.py first so blueprints can be checked against the shipped index.",
+              file=sys.stderr)
+    else:
+        before = len(corpus)
+        corpus = [r for r in corpus if r.get("id") in published]
+        print(f"🧩 Generating stack blueprints from {len(corpus)} published tools "
+              f"({before - len(corpus)} corpus-only rows excluded)...")
 
     stacks = []
+    unresolved_total = 0
     for recipe in STACK_RECIPES:
         resolved = []
         for role in recipe["roles"]:
@@ -153,10 +180,20 @@ def build_stacks(corpus_path: str, out_path: str):
                     "hook": (repo.get("beginner_intel") or {}).get("what_it_does") or repo.get("description", ""),
                 })
             else:
-                resolved.append({"role": role["label"], "found": False, "prefer": role["prefer"]})
+                # Keep the preferred name so the explorer can name the component
+                # instead of substituting an unrelated tool.
+                unresolved_total += 1
+                resolved.append({
+                    "role": role["label"],
+                    "found": False,
+                    "prefer": role["prefer"],
+                    "reference": role["prefer"][0] if role["prefer"] else None,
+                    "reason": "not in published catalog",
+                })
         found = sum(1 for r in resolved if r["found"])
         stacks.append({**recipe, "components": resolved, "resolved": f"{found}/{len(resolved)}"})
-        print(f"  🏗️  {recipe['title']}: {found}/{len(resolved)} roles resolved from corpus")
+        flag = "" if found == len(resolved) else "  ← unresolved layer(s)"
+        print(f"  🏗️  {recipe['title']}: {found}/{len(resolved)} roles resolved{flag}")
 
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
@@ -166,3 +203,5 @@ def build_stacks(corpus_path: str, out_path: str):
 
 if __name__ == "__main__":
     build_stacks("web/public/repos.json", "web/public/data/stacks.json")
+    print("ℹ️  Unresolved roles are reference components (e.g. a generic web framework) that the "
+          "AI gate keeps out of the index; they are labelled, never silently replaced.")

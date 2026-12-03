@@ -2,7 +2,7 @@
 
 **Interactive 3D spatial explorer & architecture intelligence platform for 11,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
 
-AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosystem — foundation models, inference engines, agent frameworks, vector stores, fine-tuning stacks, **Agent Skill Packs (SKILL.md collections)**, and more — into a zero-cost static experience: sub-5ms tokenized search, a 60 FPS 3D knowledge galaxy, and a synergetic stack architect that scores your AI pipeline for hardware, primitive, and license compatibility.
+AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosystem — foundation models, inference engines, agent frameworks, vector stores, fine-tuning stacks, **Agent Skill Packs (SKILL.md collections)**, and more — into a zero-cost static experience: sub-5ms tokenized search, a 60 FPS 3D knowledge galaxy, and and a synergetic stack architect that scores your AI pipeline's integration seams — runtime adjacency, shared accelerators and engineering primitives, and license reciprocity (measured honestly in the [Stack Architect audit](docs/STACK_ARCHITECT_AUDIT_2026-12-03.md)).
 
 > Blueprint & system specification: [`docs/AI_TOOLS_METHODOLOGY_BLUEPRINT.md`](docs/AI_TOOLS_METHODOLOGY_BLUEPRINT.md)
 > Codebase foundation: [knarayanareddy/gitscour](https://github.com/knarayanareddy/gitscour) (tiered sharding pipeline + custom 3D canvas visualizer, adapted for AI domains)
@@ -19,7 +19,7 @@ AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosyst
 | **Curated Provenance** | 17 AI "awesome" lists are parsed into a `{repo_id → lists}` map; the inspector shows "Featured in N lists" — a trust signal independent of stars |
 | **Hardware Taxonomy** | Accelerator detection (CUDA, ROCm, Metal, Vulkan, WebGPU, SIMD…) + quantization formats (GGUF, GPTQ, AWQ, EXL2, FP8…) |
 | **3D Knowledge Galaxy** | Custom 60 FPS Canvas projection (no Three.js weight): domain planetary clusters, galaxy spiral, smooth fly-to camera, multi-hop neighborhood bridges |
-| **AI Stack Architect** | Pipeline-generated blueprints (voice agents, private RAG, code swarms…) + live compatibility test harness with 3D stack constellation |
+| **AI Stack Architect** | Pipeline-generated blueprints (voice agents, private RAG, code swarms…) + live compatibility test harness with 3D stack constellation. Every component resolves to a published tool; unmatched layers are labelled, never substituted. Scoring audited in [docs/STACK_ARCHITECT_AUDIT_2026-12-03.md](docs/STACK_ARCHITECT_AUDIT_2026-12-03.md) |
 | **Model Inspector** | ELI5 explanations, license commerciality risk tiers, quickstart CLI snippets, alternatives |
 | **Agent Skill Packs** | First-class artifact class for SKILL.md skill collections (agentskills.io standard) — dedicated `SKILL` stamp + toggle filter |
 | **Sort & Freshness** | Sort by stars / recently pushed / A–Z; live activity dot flags repos pushed within 30 days |
