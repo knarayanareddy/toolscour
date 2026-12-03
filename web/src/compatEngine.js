@@ -674,10 +674,17 @@ export function scoreStack(items) {
   };
 }
 
+/**
+ * The only place the grade thresholds exist. The UI (scoreboard colours, 3D
+ * beams, seam labels) reads these instead of repeating 80/65/50 literals, so a
+ * band change cannot leave the canvas disagreeing with the engine.
+ */
+export const BANDS = { ready: 80, viable: 65, work: 50 };
+
 export function gradeOf(total) {
-  if (total >= 80) return { grade: 'Production-ready integration', gradeKey: 'ready' };
-  if (total >= 65) return { grade: 'Viable — standard integration work', gradeKey: 'viable' };
-  if (total >= 50) return { grade: 'Material integration work required', gradeKey: 'work' };
+  if (total >= BANDS.ready) return { grade: 'Production-ready integration', gradeKey: 'ready' };
+  if (total >= BANDS.viable) return { grade: 'Viable — standard integration work', gradeKey: 'viable' };
+  if (total >= BANDS.work) return { grade: 'Material integration work required', gradeKey: 'work' };
   return { grade: 'Not a coherent stack', gradeKey: 'incoherent' };
 }
 

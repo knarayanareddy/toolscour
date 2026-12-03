@@ -79,8 +79,8 @@ export default function Stack3DVisualizer({ stackItems, analysis, onSelectRepo }
             score: m.score,
             status: m.status,
             notes: m.notes,
-            isSynergy: m.score >= 70,
-            isFriction: m.score < 50
+            isSynergy: m.score >= BANDS.ready,
+            isFriction: m.score < BANDS.work
           });
         }
       });
