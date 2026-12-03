@@ -38,7 +38,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 pipeline/harvest_ai_tools.py --pages 3 --parallel 4 --no-legacy-windows
+          python3 pipeline/harvest_ai_tools.py --pages 5 --parallel 4 --no-legacy-windows
           python3 pipeline/shard_builder.py
           python3 pipeline/generate_stacks.py
 

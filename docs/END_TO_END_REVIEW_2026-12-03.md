@@ -366,3 +366,49 @@ the policy.
 Published = 15,009 harvested − 3,601 non-AI − 2,283 stale. Both filters
 are explicit, reversible (`--keep-non-ai`, `--keep-stale`) and asserted in
 CI, and the raw corpus keeps every excluded row for auditability.
+
+---
+
+## 9. Bulk expansion, quality-held (PR #68)
+
+Corpus grown with the same parallel methodology, through the quality gates.
+
+**What ran:** 157 topic slices (up from 99 — added modality, ops, safety and
+ecosystem topics: `llm-security`, `ai-evaluation`, `prompt-engineering`,
+`llm-router`, `reranker`, `realtime-voice`, `multimodal-llm`, `slm`,
+`knowledge-distillation`, `agent-memory`, `tool-calling`, `dspy`,
+`pydantic-ai`, `smolagents`, `swe-bench`, `flux`, …) at **10 pages/query with
+6 worker threads**, plus a scale pass (`--parallel 4 --step 50`) over the
+dense 500–2,000★ micro-slices. Both paths remain AI-gated and deduped.
+
+| Metric | Before | After |
+|---|---|---|
+| Harvested corpus | 15,009 | **18,613** |
+| Published catalog | 9,125 | **11,417 (+2,292, +25%)** |
+| Non-AI excluded | 3,601 | 4,387 (23.6% — same rate) |
+| Stale evicted | 2,283 | 2,809 (19.7%) |
+| Tier-1 gzip | 624 KB | **790 KB (43.9% of budget)** |
+| Skill packs | — | **866** |
+| Published bundle | 63 MB | **25 MB** |
+
+**Quality checks on the new batch (3,645 repos):**
+- 79% pass the AI-relevance gate — the same rate as the incumbent corpus, so
+  the gates are not being loosened by volume.
+- 68% of the catalog was pushed within 180 days; median 1,648★; 21.6% have
+  ≥5k★.
+- 0 stale-tail violations (`>2y & <2k★`), 0 duplicate `full_name`s
+  (9 collision pairs from re-harvest merged, richest record kept).
+- 10 shards, 11,417/11,417 Tier-1 rows resolve, 6/6 stacks, 17 tests green.
+- Manual sample of 25 new entries and 10 rejects: rejects were correct
+  (`code-server`, `cypress`, `QOwnNotes`, `libmem`); one borderline false
+  negative noted (`appdotbuild-agent`, "agent" alone is deliberately weak).
+
+**Known limitation, deliberately not "fixed":** ~5 promotional API-relay
+directories ("中转站排行榜", "求 Star") remain. A regex filter for them also
+caught legitimate tools (`crawl4ai`, `netbird`, `DeepAudit`), so precision
+loss outweighed removing 5 records — documented rather than silently applied.
+
+**Bundle hygiene:** `web/public/repos.json` (39.7 MB) is the pipeline's
+source of truth but the frontend never fetches it. A Vite `closeBundle` hook
+now strips it from `dist`, cutting the Pages artifact from 63 MB to 25 MB
+per deploy.

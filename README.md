@@ -1,6 +1,6 @@
 # AI ToolScour 🛰️
 
-**Interactive 3D spatial explorer & architecture intelligence platform for 9,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
+**Interactive 3D spatial explorer & architecture intelligence platform for 11,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
 
 AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosystem — foundation models, inference engines, agent frameworks, vector stores, fine-tuning stacks, **Agent Skill Packs (SKILL.md collections)**, and more — into a zero-cost static experience: sub-5ms tokenized search, a 60 FPS 3D knowledge galaxy, and a synergetic stack architect that scores your AI pipeline for hardware, primitive, and license compatibility.
 
@@ -92,7 +92,7 @@ npm run dev        # dev server on :5173
 npm run build      # production bundle -> web/dist
 ```
 
-The corpus is committed (`web/public/`), so the frontend runs without re-harvesting: **15,009 repos harvested, 9,125 published.** 3,601 non-AI repos are excluded by the AI-relevance gate, and 2,283 stale repos (dormant 2–3 years below a star floor, landmarks protected) are evicted at shard time — see `pipeline/taxonomy_ai.py` and `pipeline/shard_builder.py`. Pass `--keep-non-ai` / `--keep-stale` to disable either filter. The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 99 topic/star/freshness slices, AI-gated).
+The corpus is committed (`web/public/`), so the frontend runs without re-harvesting: **18,613 repos harvested, 11,417 published.** 4,387 non-AI repos are excluded by the AI-relevance gate and 2,809 stale repos (dormant 2–3 years below a star floor, landmarks protected) are evicted at shard time — see `pipeline/taxonomy_ai.py` and `pipeline/shard_builder.py`. Pass `--keep-non-ai` / `--keep-stale` to disable either filter. The raw corpus stays in `web/public/` for the pipeline but is stripped from the published bundle. The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 173 topic/star/freshness slices, AI-gated).
 
 ---
 
