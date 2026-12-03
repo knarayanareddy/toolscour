@@ -66,7 +66,8 @@ for (const rec of recipes) {
   const res = scoreStack(items);
   blueprintScores.push(res.score);
   const seams = res.pairs.filter((p) => p.seam).length;
-  console.log(`  ${rec.title.padEnd(34)} ${String(res.score).padStart(3)}  ${gradeOf(res.score).grade.padEnd(34)} seams=${seams} misfits=${res.misfits.length}`);
+  console.log(`  ${rec.title.padEnd(34)} ${String(res.score).padStart(3)}  ${gradeOf(res.score).grade.padEnd(34)} seams=${seams} misfits=${res.misfits.length} inversions=${res.orderViolations.length}`);
+  if (res.orderViolations.length) failures.push(`${rec.title} declares an inverted pipeline`);
   if (res.score < 65) failures.push(`${rec.title} scored ${res.score} (below Viable)`);
   res.misfits.forEach((m) => console.log(`      misfit: ${m.tool} is ${m.role}, layer wants ${m.accepts.join('|')}`));
 }
@@ -86,10 +87,27 @@ const probe = (label, names, intents, check) => {
   return res;
 };
 
-probe('coherent RAG (store→serving→retrieval→frontend)',
-  ['lancedb/lancedb', 'vllm-project/vllm', 'FlagOpen/FlagEmbedding', 'open-webui/open-webui'],
-  [INTENT.STORE, INTENT.SERVING, INTENT.RETRIEVAL, INTENT.FRONTEND],
+probe('coherent RAG (retrieval→store→serving→frontend)',
+  ['FlagOpen/FlagEmbedding', 'lancedb/lancedb', 'vllm-project/vllm', 'open-webui/open-webui'],
+  [INTENT.RETRIEVAL, INTENT.STORE, INTENT.SERVING, INTENT.FRONTEND],
   (s) => s >= 65);
+
+// Same components, declared backwards: the engine must notice.
+const inverted = scoreStack([
+  item(byFull.get('open-webui/open-webui'), INTENT.FRONTEND),
+  item(byFull.get('vllm-project/vllm'), INTENT.SERVING),
+  item(byFull.get('lancedb/lancedb'), INTENT.STORE),
+  item(byFull.get('flagopen/flagembedding'), INTENT.RETRIEVAL),
+]);
+const canonical = scoreStack([
+  item(byFull.get('flagopen/flagembedding'), INTENT.RETRIEVAL),
+  item(byFull.get('lancedb/lancedb'), INTENT.STORE),
+  item(byFull.get('vllm-project/vllm'), INTENT.SERVING),
+  item(byFull.get('open-webui/open-webui'), INTENT.FRONTEND),
+]);
+console.log(`  ${'same tools, pipeline declared backwards'.padEnd(52)} ${String(inverted.score).padStart(3)}  inversions=${inverted.orderViolations.length} ${inverted.score < canonical.score ? 'ok' : 'FAIL'}`);
+if (!(inverted.score < canonical.score)) failures.push('inverted order was not penalised');
+if (inverted.orderViolations.length === 0) failures.push('inverted order produced no violations');
 
 probe('two vector databases (store + undeclared aux)',
   ['lancedb/lancedb', 'qdrant/qdrant'], [INTENT.STORE, null], (s) => s < 50);
@@ -102,10 +120,10 @@ probe('two markdown collections in runtime layers',
   ['microsoft/generative-ai-for-beginners', 'rasbt/LLMs-from-scratch'],
   [INTENT.STORE, INTENT.SERVING], (s) => s < 25);
 
-const core = ['lancedb/lancedb', 'vllm-project/vllm', 'FlagOpen/FlagEmbedding'];
-const before = scoreStack(core.map((n, i) => item(byFull.get(n.toLowerCase()), [INTENT.STORE, INTENT.SERVING, INTENT.RETRIEVAL][i]))).score;
+const core = ['FlagOpen/FlagEmbedding', 'lancedb/lancedb', 'vllm-project/vllm'];
+const before = scoreStack(core.map((n, i) => item(byFull.get(n.toLowerCase()), [INTENT.RETRIEVAL, INTENT.STORE, INTENT.SERVING][i]))).score;
 const after = scoreStack([...core, 'open-webui/open-webui'].map((n, i) => item(byFull.get(n.toLowerCase()),
-  [INTENT.STORE, INTENT.SERVING, INTENT.RETRIEVAL, INTENT.FRONTEND][i]))).score;
+  [INTENT.RETRIEVAL, INTENT.STORE, INTENT.SERVING, INTENT.FRONTEND][i]))).score;
 console.log(`  ${'adding the Svelte frontend'.padEnd(52)} ${String(after).padStart(3)}  (was ${before}) ${after >= before ? 'ok' : 'FAIL'}`);
 if (after < before) failures.push(`frontend lowered the score ${before} -> ${after}`);
 

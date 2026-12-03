@@ -53,7 +53,7 @@ Transitive pairs are excluded from the mean; only real seams count.
 |---|---|
 | Base for a declared adjacent seam | 55 |
 | Declared adjacent layers | +15 |
-| Same declared intent (parallel stage) | +8 |
+| Same declared intent (parallel stage) | +10 |
 | Unrelated declared layers | −12 (and excluded from seams) |
 | Shared interop surface | +10 |
 | …of which protocol-grade (OpenAI API, gRPC, OTel, GGUF…) | +6 |
@@ -66,11 +66,45 @@ Transitive pairs are excluded from the mean; only real seams count.
 | Documentation / skill pack as a component | −35 |
 | Redundant role (same role, undeclared layer) | −18 |
 | Tool whose role the layer does not accept | −8 |
+| Layer declared out of order (inverted pipeline) | −5, capped at −15 |
 
 Stack total = `0.7 × mean(seams) + 0.3 × weakest seam`, then stack-level
 penalties. Bands: **≥80** production-ready · **65–79** viable, standard
 integration work · **50–64** material work required · **<50** not a coherent
 stack.
+
+### Order is validated against the intent DAG
+
+Adjacency says two layers *can* integrate; flow says which one feeds the other.
+`INTENT_FLOW` is a directed acyclic graph (asserted in the tests) and
+`INTENT_RANK` is the layer order a correct pipeline follows:
+
+```
+0 base-model → 1 training → 2 retrieval / store / media
+            → 3 serving → 4 orchestration / protocol → 5 sandbox / frontend
+```
+
+Every flow edge must satisfy `rank[from] <= rank[to]` — so the table and the
+edges cannot drift apart without a test failing. A declared stack is checked for
+monotonic ranks in declaration order; each step backwards is an **inverted
+pipeline** and costs 5 points (cap 15), with the offending pair named:
+
+> *Inverted layer order* — `open-webui → vllm`: "frontend (rank 5) is declared
+> upstream of serving (rank 3); downstream data would flow backwards."
+
+Same four tools, two declarations: canonical **70**, reversed **60** with two
+inversions. That is the difference between "the seams are weak" and "you drew
+the pipeline upside down".
+
+**Exempt by design.** Traces, evaluations and guardrails are cross-cutting —
+they attach to any stage and are skipped by the check. Media is exempt too but
+*not* unranked: ASR runs before the model and TTS after it, so a single position
+would be wrong either way. Both exemptions are explicit, not accidents.
+
+Three curated blueprints failed this check when it was introduced and were
+re-authored in canonical order rather than exempted: RAG now declares
+retrieval → store → serving → frontend, the code swarm declares model server →
+agent → sandbox → review, and edge vision quantises before it serves.
 
 ---
 
@@ -81,13 +115,14 @@ stack.
 | Enterprise Private RAG (blueprint) | 42 | **70** | Friction Detected | Viable |
 | Autonomous Code Refactor Swarm | 42 | **70** | Friction Detected | Viable |
 | On-Device Edge Vision Pipeline | 28 | **70** | High Coupling / Licence Conflict | Viable |
-| Autonomous Local Voice Agent | 46 | **66** | Friction Detected | Viable |
+| Autonomous Local Voice Agent | 46 | **67** | Friction Detected | Viable |
 | Domain Fine-Tuning Foundry | 65 | **67** | Production Viable | Viable |
 | Agentic Observability Lab | 43 | **70** | Friction Detected | Viable |
 | RAG core + Svelte frontend | 42 (was 60 without the UI) | **70** | Friction Detected | Viable |
 | Two vector databases | 73 ("High Synergy") | **37** | High Synergy | Not a coherent stack |
 | vLLM + TGI + TensorRT-LLM | 70 | **48** | Production Viable | Not a coherent stack |
 | Two markdown collections | 65 | **5** | Production Viable | Not a coherent stack |
+| Same RAG, declared backwards | 42 (order ignored) | **60** (2 inversions) | Friction Detected | Not a coherent stack |
 | Random 4-tool selection | ~38 mean, 95% in failure grades | **27.8 mean, max 57** | — | — |
 
 The last row is the one that matters: a curated stack (mean **68.8**) now stands
@@ -128,9 +163,10 @@ so a future repack cannot silently drop the engine's inputs.
    Only Non-Commercial is treated as a hard blocker.
 5. **No version compatibility, no API contract, no cost model.** The engine
    cannot know that library X needs vLLM ≥ 0.6.
-6. **Pairwise seams, not a graph.** Layer *order* is not yet validated (a UI
-   declared upstream of a store still scores); the seam model treats the stack
-   as a set of integrations.
+6. **Order is a linear check, not a graph traversal.** The DAG is validated, but
+   the score only compares consecutive declared layers by rank. A stack that is
+   locally monotonic but globally wrong (say `store, serving, store`) is caught
+   only by the redundancy rule, not by the order rule.
 
 ## Files
 
