@@ -36,5 +36,14 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true // Allow all preview hosts (*.e2b.app)
+  },
+  // `vite preview` serves the production build; it needs the same host/origin
+  // allowances as dev, otherwise proxied preview hosts (e.g. *.e2b.app) get
+  // "Blocked request. This host is not allowed."
+  preview: {
+    host: '0.0.0.0',
+    port: 4175,
+    strictPort: true,
+    allowedHosts: true
   }
 })
