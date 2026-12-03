@@ -41,8 +41,9 @@ Unlike generic GitHub repos, AI software requires a purpose-built taxonomy captu
    - Subsystems: Voice cloning / TTS (CosyVoice, ChatTTS), music synthesis, real-time avatar diffusion, ComfyUI nodes and workflows.
 9. Robotics, Embodied AI & World Models
    - Subsystems: Robotic Transformer policies, spatial awareness, physics simulator bindings (MuJoCo, Isaac Gym), SLAM & vision navigation.
-10. Edge AI, Mobile & Embedded Runtimes
-    - Subsystems: Mobile on-device runtimes (Executorch, NCNN, TFLite), microcontroller neural engines, embedded camera vision.
+10. AI Frameworks, Apps & Product Builders
+    - Subsystems: Full-stack AI frameworks, end-user AI applications, libraries & SDKs, low-code/no-code builders, templates & starters.
+    - (Dec 2026 rebalance: replaced the "Edge AI, Mobile & Embedded Runtimes" sector, whose 97 records were folded into Local Inference Engines — on-device inference is local inference. The freed sector slot went to the application/framework layer, which previously had no home and was dumped into the Foundation catch-all.)
 
 ---
 

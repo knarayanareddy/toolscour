@@ -13,7 +13,7 @@ Purpose-built domain taxonomy for open-source AI software covering the
     7.  Autonomous Code Generation & IDE Intelligence
     8.  Synthetic Media, Audio & Creative AI
     9.  Robotics, Embodied AI & World Models
-    10. Edge AI, Mobile & Embedded Runtimes
+    10. AI Frameworks, Apps & Product Builders
 
 Each harvested repository is enriched with:
     - domain / subsystem classification (weighted topic + corpus scoring)
@@ -73,6 +73,11 @@ TAXONOMY_RULES = {
             "serving", "runtime", "gguf", "llama.cpp", "ollama", "vllm",
             "tensorrt", "openai-compatible", "local-llm", "quantized-inference",
             "model-server", "serving-engine",
+            # Edge sector folded in here (2026-12): on-device *is* local
+            # inference, and the standalone sector held only 97 records.
+            "edge-ai", "on-device", "mobile-ml", "embedded-ml", "tflite",
+            "ncnn", "executorch", "tinyml", "microcontroller",
+            "model-compression", "on-device-inference", "mobile-inference", "npu",
         ],
         "subsystems": {
             "Quantized C++ / CPU Runtimes": [
@@ -96,6 +101,23 @@ TAXONOMY_RULES = {
                 "webllm", "webgpu", "wasm-inference", "in-browser", "transformers.js",
                 "onnxruntime-web", "browser-inference", "ml-in-browser",
             ],
+            "Mobile & On-Device Runtimes": [
+                "executorch", "tflite", "ncnn", "mnn", "media-pipeline",
+                "android-ml", "ios-ml", "on-device-inference", "mobile-inference",
+                "edge-ai", "on-device",
+            ],
+            "Microcontroller & Embedded AI": [
+                "tinyml", "microcontroller", "cortex-m", "esp32", "edge-impulse",
+                "mcu-inference", "tflite-micro", "embedded-ml", "model-compression",
+            ],
+            "Embedded Vision & Accelerators": [
+                "embedded-vision", "camera-ai", "object-detection-edge", "openmv",
+                "jetson", "raspberry-pi-ai", "hailo", "npu",
+            ],
+            "Model Serving & Runtimes": [
+                "serving", "runtime", "server", "deployment", "rest-api",
+                "grpc", "docker", "kubernetes", "scalable",
+            ],
         },
     },
     "Agentic Frameworks & Multi-Agent Swarms": {
@@ -117,6 +139,10 @@ TAXONOMY_RULES = {
             "Tool & Function Call Registries": [
                 "function-calling", "tool-calling", "tool-registry", "tool-use",
                 "json-schema-tools", "structured-outputs", "pydantic-ai",
+            ],
+            "Skill Packs & Agent Primitives": [
+                "skill-pack", "agent-skills", "skills", "primitive",
+                "reusable-prompt", "tool-spec",
             ],
             "MCP Servers & Protocol": [
                 "mcp", "model-context-protocol", "mcp-server", "mcp-client",
@@ -280,24 +306,40 @@ TAXONOMY_RULES = {
             ],
         },
     },
-    "Edge AI, Mobile & Embedded Runtimes": {
+    # Sector 10 (rebalanced 2026-12): replaces the former
+    # "Edge AI, Mobile & Embedded Runtimes" sector, whose 97 records were
+    # folded into Local Inference Engines (on-device IS local inference).
+    # Its hue slot now carries the sector the taxonomy was missing entirely:
+    # the application/framework layer, which used to be dumped into the
+    # Foundation catch-all (2,554 apps + 284 frameworks + 292 libraries).
+    "AI Frameworks, Apps & Product Builders": {
         "keywords": [
-            "edge-ai", "on-device", "mobile-ml", "embedded-ml", "tflite",
-            "ncnn", "executorch", "tinyml", "microcontroller", "model-compression",
-            "on-device-inference", "mobile-inference", "npu",
+            "framework", "sdk", "library", "toolkit", "boilerplate",
+            "template", "starter-kit", "low-code", "no-code", "self-hosted",
+            "full-stack", "web-app", "desktop-app", "cross-platform",
+            "plugin", "extension", "chat-ui", "productivity", "workflow-automation",
         ],
         "subsystems": {
-            "Mobile On-Device Runtimes": [
-                "executorch", "tflite", "ncnn", "mnn", "media-pipeline",
-                "android-ml", "ios-ml", "on-device-inference",
+            "Full-Stack AI Frameworks": [
+                "framework", "full-stack", "backend", "frontend", "orchestrator",
+                "toolkit", "sdk", "api-wrapper", "cross-platform",
             ],
-            "Microcontroller Neural Engines": [
-                "tinyml", "microcontroller", "cortex-m", "esp32", "edge-impulse",
-                "mcu-inference", "tflite-micro",
+            "AI Applications & End-User Products": [
+                "application", "app", "desktop-app", "web-app", "self-hosted",
+                "personal-assistant", "productivity", "note-taking",
+                "chat-ui", "chatbot-ui", "workflow-automation",
             ],
-            "Embedded Vision & Cameras": [
-                "embedded-vision", "camera-ai", "object-detection-edge",
-                "openmv", "jetson", "raspberry-pi-ai", "hailo",
+            "Libraries & SDKs": [
+                "library", "sdk", "client", "bindings", "api-client", "wrapper",
+                "python-package", "npm-package",
+            ],
+            "Low-Code & No-Code Builders": [
+                "low-code", "no-code", "builder", "drag-and-drop", "visual-builder",
+                "app-builder",
+            ],
+            "Templates & Starters": [
+                "template", "boilerplate", "starter", "starter-kit", "scaffold",
+                "example", "demo",
             ],
         },
     },
@@ -328,8 +370,11 @@ AI_STRONG_SIGNALS = {
     # language models
     "llm", "llms", "large language model", "large language models",
     "language model", "language models", "foundation model", "foundation models",
-    "gpt", "chatgpt", "openai", "anthropic", "claude", "gemini", "llama",
-    "mistral", "qwen", "deepseek", "phi", "grok", "copilot",
+    # Brand names are deliberately NOT all decisive: "gpt" is also the GPT
+    # partition table (bootloaders!), "gemini" is a crypto exchange, "mistral"
+    # is a wind, "grok" just means "understand". Those live in weak signals.
+    "chatgpt", "openai", "anthropic", "claude", "llama",
+    "qwen", "deepseek", "copilot",
     # model internals / artifacts
     "transformer", "transformers", "diffusion", "stable diffusion", "sdxl",
     "embedding", "embeddings", "attention mechanism", "mixture of experts",
@@ -393,12 +438,14 @@ AI_WEAK_SIGNALS = {
     # monitoring agent or a React skills site, but ".agents directory" +
     # "skills" is the 2025-2026 agent-skills convention.
     "agent", "agents", "skill", "skills", "subagent", "subagents",
+    # ambiguous brand/model names (see note above)
+    "gpt", "gemini", "mistral", "grok", "phi",
 }
 
 # Topic slugs are curated by repo owners and are highly precise, so a match
 # on an AI topic alone is decisive.
 AI_TOPIC_SLUGS = {
-    "llm", "llms", "large-language-models", "language-model", "gpt",
+    "llm", "llms", "large-language-models", "language-model",
     "chatgpt", "generative-ai", "genai", "artificial-intelligence", "ai",
     "machine-learning", "deep-learning", "neural-network", "transformer",
     "transformers", "pytorch", "tensorflow", "jax", "keras", "scikit-learn",
@@ -418,11 +465,11 @@ AI_TOPIC_SLUGS = {
     "slam", "tinyml", "edge-ai", "on-device", "speech-recognition", "whisper",
     "multimodal", "vision-language", "code-generation", "coding-agent",
     "code-completion", "copilot", "agent-skills", "claude-skills",
-    "skill-pack", "synthetic-data", "deepseek", "qwen", "llama", "mistral",
+    "skill-pack", "synthetic-data", "deepseek", "qwen", "llama",
     "mixture-of-experts", "moe", "open-weights", "model-weights",
     "model-compression", "distributed-training", "pretraining",
     "self-hosted-ai", "ai-tools", "ai-tool", "gpt-4", "chatbot", "openai",
-    "anthropic", "claude", "gemini", "langchain", "langgraph", "crewai",
+    "anthropic", "claude", "langchain", "langgraph", "crewai",
     "autogen", "dify", "n8n", "comfyui", "stable-diffusion-webui",
 }
 
@@ -823,9 +870,28 @@ OTHER_DOMAIN = "Other / General"
 OTHER_SUBSYSTEM = "Unclassified"
 
 
+# Artifact -> sector routing for AI repos that carry no domain-specific
+# vocabulary (the old Foundation catch-all population).
+FALLBACK_ARTIFACT_ROUTES = {
+    "Runtime / Serving Engine": ("Local Inference Engines & Model Serving",
+                                 "Model Serving & Runtimes"),
+    "Agent Skill Pack": ("Agentic Frameworks & Multi-Agent Swarms",
+                         "Skill Packs & Reusable Agent Primitives"),
+    "Framework": ("AI Frameworks, Apps & Product Builders", "Full-Stack AI Frameworks"),
+    "Library / SDK": ("AI Frameworks, Apps & Product Builders", "Libraries & SDKs"),
+    "Application / Service": ("AI Frameworks, Apps & Product Builders",
+                              "AI Applications & End-User Products"),
+    "UI / Application": ("AI Frameworks, Apps & Product Builders",
+                         "AI Applications & End-User Products"),
+    "Developer Tool / CLI": ("AI Frameworks, Apps & Product Builders", "Libraries & SDKs"),
+    "Template / Starter": ("AI Frameworks, Apps & Product Builders", "Templates & Starters"),
+}
+
+
 def classify_domain_and_subsystem(repo_name: str, description: str, topics: List[str],
                                   language: Optional[str],
-                                  ai_relevant: Optional[bool] = None) -> tuple:
+                                  ai_relevant: Optional[bool] = None,
+                                  artifact: Optional[str] = None) -> tuple:
     """
     Deterministically computes Primary AI Domain + Subsystem using
     multi-factor weighted heuristic scoring (topic hits weighted 3x).
@@ -871,6 +937,13 @@ def classify_domain_and_subsystem(repo_name: str, description: str, topics: List
         ):
             best_domain_score = score
             best_domain = domain_name
+
+    # No domain vocabulary at all -> route by artifact class instead of
+    # dumping into "Foundation Models & Weights" (the old catch-all).
+    if best_domain_score == 0 and artifact:
+        route = FALLBACK_ARTIFACT_ROUTES.get(artifact)
+        if route:
+            return route
 
     best_subsystem = f"General {best_domain.split(',')[0].split('&')[0].strip()}"
     best_sub_score = 0
@@ -1031,7 +1104,8 @@ def enrich_repository_record(raw_repo: Dict[str, Any]) -> Dict[str, Any]:
     relevance = (raw_repo.get("ai_relevance")
                  or score_ai_relevance(name, description, topics, language, readme_snippet))
     domain, subsystem = classify_domain_and_subsystem(
-        name, description, topics, language, ai_relevant=relevance["ai_relevant"])
+        name, description, topics, language, ai_relevant=relevance["ai_relevant"],
+        artifact=artifact)
 
     corpus = f"{name} {description} {readme_snippet} {' '.join(topics)} {language}".lower()
 

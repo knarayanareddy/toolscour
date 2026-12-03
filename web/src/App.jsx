@@ -26,7 +26,7 @@ const DOMAIN_COLORS = {
   'Autonomous Code Generation & IDE Intelligence': '#2b8a3e',
   'Synthetic Media, Audio & Creative AI': '#e64980',
   'Robotics, Embodied AI & World Models': '#e8590c',
-  'Edge AI, Mobile & Embedded Runtimes': '#7f5539',
+  'AI Frameworks, Apps & Product Builders': '#7f5539',
 };
 const domainHue = (domain) => DOMAIN_COLORS[domain] || '#94a3b8';
 

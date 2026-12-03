@@ -69,7 +69,7 @@ export default function Graph3DExplorer({ repos, onSelectRepo, selectedDomain })
     "Autonomous Code Generation & IDE Intelligence": { hex: "#2b8a3e", glow: "rgba(43, 138, 62, 0.5)", name: "Code AI" },
     "Synthetic Media, Audio & Creative AI": { hex: "#e64980", glow: "rgba(230, 73, 128, 0.5)", name: "Creative AI" },
     "Robotics, Embodied AI & World Models": { hex: "#e8590c", glow: "rgba(232, 89, 12, 0.5)", name: "Robotics" },
-    "Edge AI, Mobile & Embedded Runtimes": { hex: "#7f5539", glow: "rgba(127, 85, 57, 0.45)", name: "Edge AI" },
+    "AI Frameworks, Apps & Product Builders": { hex: "#7f5539", glow: "rgba(127, 85, 57, 0.45)", name: "Apps & Frameworks" },
     "Other / General": { hex: "#8a8f98", glow: "rgba(138, 143, 152, 0.45)", name: "General" }
   };
 

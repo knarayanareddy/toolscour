@@ -79,9 +79,33 @@ class TestFallbackBucket(unittest.TestCase):
                 self.assertEqual(domain, OTHER_DOMAIN)
                 self.assertEqual(subsystem, OTHER_SUBSYSTEM)
 
-    def test_unspecified_ai_uses_foundation(self):
-        domain, _ = classify_domain_and_subsystem("n8n", "Workflow automation with AI", ["ai"], "TypeScript")
-        self.assertEqual(domain, "Foundation Models & Weights")
+    def test_unspecified_ai_routes_by_artifact(self):
+        """With no domain vocabulary, the artifact class decides the sector."""
+        # a model artifact belongs in Foundation ...
+        self.assertEqual(
+            classify_domain_and_subsystem("bert", "A model", [], "Python",
+                                          ai_relevant=True, artifact="Model / Weights")[0],
+            "Foundation Models & Weights")
+        # ... but an app/service artifact is an app, not "weights"
+        self.assertEqual(
+            classify_domain_and_subsystem("n8n", "Workflow automation with AI", ["ai"],
+                                          "TypeScript", ai_relevant=True,
+                                          artifact="Application / Service")[0],
+            "AI Frameworks, Apps & Product Builders")
+        # ... a serving runtime is inference infrastructure
+        self.assertEqual(
+            classify_domain_and_subsystem("x", "An engine", [], "Go", ai_relevant=True,
+                                          artifact="Runtime / Serving Engine")[0],
+            "Local Inference Engines & Model Serving")
+
+    def test_foundation_is_no_longer_a_catch_all(self):
+        for artifact in ("Application / Service", "Framework", "Library / SDK",
+                         "UI / Application", "Template / Starter"):
+            with self.subTest(artifact=artifact):
+                domain, _ = classify_domain_and_subsystem(
+                    "thing", "no vocabulary here", [], "Python",
+                    ai_relevant=True, artifact=artifact)
+                self.assertNotEqual(domain, "Foundation Models & Weights")
 
     def test_specific_domain_beats_foundation_on_tie(self):
         """langchain: llm (+Foundation) and agents (+Agentic) must not fall back."""
@@ -138,3 +162,46 @@ class TestEnrichmentContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestSectorRebalance(unittest.TestCase):
+    def test_edge_sector_folded_into_local_inference(self):
+        from taxonomy_ai import TAXONOMY_RULES
+        self.assertNotIn("Edge AI, Mobile & Embedded Runtimes", TAXONOMY_RULES)
+        domain, subsystem = classify_domain_and_subsystem(
+            "tinyml-tool", "Run neural nets on microcontrollers", ["tinyml"], "C")
+        self.assertEqual(domain, "Local Inference Engines & Model Serving")
+        self.assertEqual(subsystem, "Microcontroller & Embedded AI")
+
+    def test_ten_sectors_preserved(self):
+        """The design locks 10 data hues; the rebalance must keep exactly 10."""
+        from taxonomy_ai import TAXONOMY_RULES
+        self.assertEqual(len(TAXONOMY_RULES), 10)
+        self.assertIn("AI Frameworks, Apps & Product Builders", TAXONOMY_RULES)
+
+    def test_ambiguous_brand_names_are_not_decisive(self):
+        """"gpt" is a partition table, "gemini" is an exchange."""
+        for name, desc, topics in [
+            ("Limine", "Modern secure portable bootloader", ["bootloader", "uefi", "gpt", "mbr"]),
+            ("gemini-crypto", "Gemini exchange API client", ["gemini", "crypto"]),
+            ("mistral-weather", "Mistral wind forecasting", ["mistral", "weather"]),
+        ]:
+            with self.subTest(repo=name):
+                self.assertFalse(score_ai_relevance(name, desc, topics)["ai_relevant"])
+
+
+class TestStaleEviction(unittest.TestCase):
+    def _rec(self, days, stars, name="tool", owner="acme"):
+        return {"pushed_day": days, "stars": stars, "name": name, "owner": owner}
+
+    def test_stale_tail_is_evicted(self):
+        from shard_builder import stale_eviction_reason
+        self.assertIsNotNone(stale_eviction_reason(self._rec(800, 600)))
+        self.assertIsNotNone(stale_eviction_reason(self._rec(1200, 3000)))
+
+    def test_active_and_landmark_repos_survive(self):
+        from shard_builder import stale_eviction_reason
+        self.assertIsNone(stale_eviction_reason(self._rec(30, 600)))        # active
+        self.assertIsNone(stale_eviction_reason(self._rec(900, 60000)))     # landmark stars
+        self.assertIsNone(stale_eviction_reason(self._rec(-1, 600)))        # unknown push date (HF)
+        self.assertIsNone(stale_eviction_reason(self._rec(2000, 400, name="whisper", owner="openai")))

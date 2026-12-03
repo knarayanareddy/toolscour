@@ -19,7 +19,7 @@ const AI_DOMAINS = {
   codegen: 'Autonomous Code Generation & IDE Intelligence',
   creative: 'Synthetic Media, Audio & Creative AI',
   robotics: 'Robotics, Embodied AI & World Models',
-  edge: 'Edge AI, Mobile & Embedded Runtimes'
+  apps: 'AI Frameworks, Apps & Product Builders'
 };
 
 export default function AIStackArchitect({ repos, onSelectRepo }) {
@@ -92,7 +92,8 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
       codegen: repos.filter((r) => r.domain === AI_DOMAINS.codegen),
       creative: repos.filter((r) => r.domain === AI_DOMAINS.creative),
       ui: repos.filter((r) => ['TypeScript', 'JavaScript', 'Svelte', 'Vue'].includes(r.language)),
-      infra: repos.filter((r) => [AI_DOMAINS.edge, AI_DOMAINS.robotics].includes(r.domain))
+      // edge runtimes now live inside Local Inference (sector rebalance)
+      infra: repos.filter((r) => [AI_DOMAINS.inference, AI_DOMAINS.robotics].includes(r.domain))
     };
   }, [repos]);
 

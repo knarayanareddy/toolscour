@@ -29,10 +29,10 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from taxonomy_ai import score_ai_relevance, OTHER_DOMAIN
+from taxonomy_ai import score_ai_relevance, OTHER_DOMAIN, LANDMARK_INTEL
 
 
 def slugify(text: str) -> str:
@@ -70,8 +70,37 @@ def _is_ai_relevant(record: Dict[str, Any]) -> bool:
     )["ai_relevant"]
 
 
+# Stale-eviction policy (2026-12). Merges are additive, so dead projects
+# accumulate forever. We evict the stale tail but protect landmarks:
+#   stale > 2y  and < 2,000 stars  -> evicted
+#   stale > 3y  and < 5,000 stars  -> evicted
+#   >= 5,000 stars                 -> kept (archived but still canonical)
+#   hand-curated landmark entries  -> always kept
+#   unknown push date (HF artifacts) -> kept
+STALE_SOFT_DAYS = 730
+STALE_HARD_DAYS = 1095
+STALE_SOFT_STARS = 2000
+STALE_HARD_STARS = 5000
+
+
+def stale_eviction_reason(record: Dict[str, Any]) -> Optional[str]:
+    """Returns why a record should be evicted as stale, or None to keep it."""
+    days = record.get("pushed_day")
+    if not isinstance(days, int) or days < 0:
+        return None
+    stars = int(record.get("stars") or 0)
+    key = f"{(record.get('owner') or '').lower()}/{(record.get('name') or '').lower()}"
+    if key in {k.lower() for k in LANDMARK_INTEL}:
+        return None
+    if days > STALE_HARD_DAYS and stars < STALE_HARD_STARS:
+        return f">{STALE_HARD_DAYS}d & <{STALE_HARD_STARS}*"
+    if days > STALE_SOFT_DAYS and stars < STALE_SOFT_STARS:
+        return f">{STALE_SOFT_DAYS}d & <{STALE_SOFT_STARS}*"
+    return None
+
+
 def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
-                         include_non_ai: bool = False):
+                         include_non_ai: bool = False, prune_stale: bool = True):
     if not os.path.exists(input_file):
         raise SystemExit(f"Corpus not found: {input_file}. Run pipeline/harvest_ai_tools.py first.")
 
@@ -91,6 +120,30 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
               f"({len(excluded) / len(corpus):.1%} of corpus) from the catalog")
         for r in sorted(excluded, key=lambda x: -x.get("stars", 0))[:5]:
             print(f"     - {r.get('owner')}/{r.get('name')} ({r.get('stars')}★)")
+
+    # Stale eviction (after the AI gate, before freshness math is recomputed)
+    if prune_stale:
+        evicted, kept = [], []
+        for r in repos:
+            p = r.get("pushed_at") or ""
+            try:
+                from datetime import datetime as _dt, timezone as _tz
+                d = (_dt.now(_tz.utc).date() - _dt.strptime(p[:10], "%Y-%m-%d").date()).days
+            except (ValueError, TypeError):
+                d = -1
+            r["pushed_day"] = d
+            reason = stale_eviction_reason(r)
+            if reason:
+                evicted.append((r, reason))
+            else:
+                kept.append(r)
+        repos = kept
+        if evicted:
+            print(f"🧹 Pruning {len(evicted)} stale repos "
+                  f"({len(evicted) / (len(kept) + len(evicted)):.1%} of AI catalog)")
+            for r, reason in sorted(evicted, key=lambda x: -x[0].get("stars", 0))[:5]:
+                print(f"     - {r.get('owner')}/{r.get('name')} "
+                      f"({r.get('stars')}★, {reason}, last push {str(r.get('pushed_at'))[:10]})")
 
     print(f"📦 Packing {len(repos)} AI tools into two-tier sharded index...")
 
@@ -252,6 +305,9 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
     other_id = dom_enc.map.get(OTHER_DOMAIN)
     assert other_id is None or sum(1 for r in compact_rows if r[6] == other_id) == 0, \
         "non-AI 'Other / General' domain leaked into the catalog"
+    # No stale tail may survive the eviction policy.
+    assert all(stale_eviction_reason(r) is None for r in repos), \
+        "stale repo survived pruning"
     print(f"✅ Integrity check passed: {len(compact_rows)} rows, "
           f"{total_sharded} deep records, all >=500★, 15-col schema, "
           f"0 non-AI rows (excluded {len(excluded)})")
@@ -261,7 +317,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="AI ToolScour two-tier shard builder")
     parser.add_argument("--input", default="web/public/repos.json")
     parser.add_argument("--out", default="web/public")
+    parser.add_argument("--keep-stale", action="store_true",
+                        help="keep stale repos (disables the 2y/3y eviction policy)")
     parser.add_argument("--keep-non-ai", action="store_true",
                         help="publish non-AI repos under 'Other / General' instead of excluding them")
     args = parser.parse_args()
-    build_tiered_dataset(args.input, args.out, include_non_ai=args.keep_non_ai)
+    build_tiered_dataset(args.input, args.out, include_non_ai=args.keep_non_ai,
+                         prune_stale=not args.keep_stale)
