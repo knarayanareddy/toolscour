@@ -1,12 +1,14 @@
 import React from 'react';
 import { Star, GitFork, ExternalLink, Cpu, Lightbulb, Package } from 'lucide-react';
 import { domainHue } from '../lib/domainColors.js';
+import { curationOf } from '../lib/curation.js';
 
 /**
  * One catalog card. Presentational only: it renders the Tier-1 row it is given
  * and reports the click upward — it never fetches, filters or sorts.
  */
-export default function RepoCard({ repo, onOpen }) {
+export default function RepoCard({ repo, onOpen, curatedLists = [] }) {
+  const curation = curationOf(curatedLists);
   return (
     <div
       onClick={() => onOpen(repo)}

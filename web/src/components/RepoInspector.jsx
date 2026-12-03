@@ -1,6 +1,7 @@
 import React from 'react';
 import { Star, GitFork, ExternalLink, ShieldAlert, Cpu, CheckCircle2, X, Copy, Check, Flame, Compass, Zap, GitCompare, Play, BookOpen, Lightbulb, Loader2, Package, BookMarked } from 'lucide-react';
 import { domainHue } from '../lib/domainColors.js';
+import { curationOf } from '../lib/curation.js';
 
 /**
  * The model inspector: a Tier-2 detail record opened from a catalog card.
@@ -50,15 +51,19 @@ export default function RepoInspector({
                 </span>
               )}
               {(() => {
-                const lists = curatedFor(details.id);
-                if (!lists.length) return null;
+                const curation = curationOf(curatedFor(details.id));
+                if (!curation) return null;
                 return (
                   <span
-                    className="text-[10px] px-2 py-0.5 rounded-full bg-paper-200/60 text-stone-700 border border-paper-400/70 font-medium inline-flex items-center gap-1"
-                    title={`Featured in curated lists: ${lists.join(', ')}`}
+                    className={`text-[10px] px-2 py-0.5 rounded-full border font-medium inline-flex items-center gap-1 ${
+                      curation.curated
+                        ? 'bg-ion-500/10 text-ion-400 border-ion-500/40 font-semibold'
+                        : 'bg-paper-200/60 text-stone-700 border-paper-400/70'
+                    }`}
+                    title={curation.title}
                   >
                     <BookMarked className="w-3 h-3" />
-                    Featured in {lists.length} list{lists.length > 1 ? 's' : ''}
+                    {curation.curated ? `Curated ×${curation.count}` : 'Featured in 1 list'}
                   </span>
                 );
               })()}
