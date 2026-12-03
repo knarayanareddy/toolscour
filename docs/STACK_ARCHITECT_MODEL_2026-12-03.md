@@ -67,6 +67,10 @@ Transitive pairs are excluded from the mean; only real seams count.
 | Redundant role (same role, undeclared layer) | −18 |
 | Tool whose role the layer does not accept | −8 |
 | Layer declared out of order (inverted pipeline) | −5, capped at −15 |
+| Orphan layer (no flow edge to or from it) | −8 |
+| Terminal layer (frontend) with no upstream feed | −8 |
+| Producer (store / retrieval) nothing consumes | −5 |
+| Stack split into disconnected groups | −5 per extra group, topology total capped at −25 |
 
 Stack total = `0.7 × mean(seams) + 0.3 × weakest seam`, then stack-level
 penalties. Bands: **≥80** production-ready · **65–79** viable, standard
@@ -106,6 +110,46 @@ re-authored in canonical order rather than exempted: RAG now declares
 retrieval → store → serving → frontend, the code swarm declares model server →
 agent → sandbox → review, and edge vision quantises before it serves.
 
+The voice blueprint gained a fourth declared layer while this was being written:
+its streaming backend is an `api` (rank 4), not a second serving engine. The
+index holds no tool for that slot, so it is printed as a reference component and
+left out of the score — labelled, never silently swapped for something else.
+
+### Topology: the stack is a graph, not a list
+
+Order catches a pipeline drawn upside down. It cannot catch a stack that is
+locally monotonic and globally broken — `trainer`, then a vector store, is in
+perfect rank order and still two systems that will never exchange a byte. So the
+declared intents are also assembled into a directed graph, and the graph is what
+gets scored:
+
+- **edges** — `u → v` when `v` is reachable from `u` in `INTENT_FLOW` (so a
+  store feeds a frontend transitively, through the serving layer in between);
+- **orphans** — a layer with no edge in either direction;
+- **unfed terminal** — a `frontend` nothing can feed;
+- **unconsumed producer** — a `store`/`retrieval` that feeds nothing;
+- **disconnected groups** — weakly connected components, union-find over the
+  undirected projection.
+
+One defect is billed once: a layer that is fully isolated is an orphan, and only
+non-isolated terminals/producers get the unfed/dangling labels; a one-layer
+stack is never called an orphan because it has nothing to connect *to*.
+
+```
+trainer(training) + db(store)   ranks 1 → 2, zero inversions, seams rate 70
+                                → 2 groups: orphan trainer −8, unconsumed
+                                  producer −5 → 57 / 100
+db + srv + ui                   → 3 layers, 3 feed paths, 1 group → 70 / 100
+```
+
+That closes the last structural gap from the audit. `store, serving, store` is
+caught from both sides: the seams are fine (70/65/70) but the duplicate slot is
+redundant (−18) and the second store inverts the order (−5), so it lands at 44 —
+while the topology reports one connected graph, which is the honest reading: the
+stack is wired, it is just wired twice. The case nothing else could see — two
+layers in perfect rank order that can never feed each other — is now the
+topology's own: 0 inversions, 2 groups, named frictions, 57.
+
 ---
 
 ## What it does with the same inputs the audit used
@@ -123,10 +167,11 @@ agent → sandbox → review, and edge vision quantises before it serves.
 | vLLM + TGI + TensorRT-LLM | 70 | **48** | Production Viable | Not a coherent stack |
 | Two markdown collections | 65 | **5** | Production Viable | Not a coherent stack |
 | Same RAG, declared backwards | 42 (order ignored) | **60** (2 inversions) | Friction Detected | Not a coherent stack |
-| Random 4-tool selection | ~38 mean, 95% in failure grades | **27.8 mean, max 57** | — | — |
+| Trainer + vector store (monotonic, disconnected) | n/a (order-only check) | **57** (2 groups) | — | Friction Detected |
+| Random 4-tool selection | ~38 mean, 95% in failure grades | **28.1 mean, max 57** | — | — |
 
-The last row is the one that matters: a curated stack (mean **68.8**) now stands
-clear of anything you could throw together (mean 27.8, best of 500 draws 57).
+The last row is the one that matters: a curated stack (mean **69.0**) now stands
+clear of anything you could throw together (mean 28.1, best of 500 draws 57).
 
 ## Data contract changes
 
@@ -163,10 +208,14 @@ so a future repack cannot silently drop the engine's inputs.
    Only Non-Commercial is treated as a hard blocker.
 5. **No version compatibility, no API contract, no cost model.** The engine
    cannot know that library X needs vLLM ≥ 0.6.
-6. **Order is a linear check, not a graph traversal.** The DAG is validated, but
-   the score only compares consecutive declared layers by rank. A stack that is
-   locally monotonic but globally wrong (say `store, serving, store`) is caught
-   only by the redundancy rule, not by the order rule.
+6. **Topology is derived, not observed.** Edges come from the declared intents
+   by transitive closure of `INTENT_FLOW`, so the graph is only as good as the
+   declaration — a stack whose layers are declared correctly but wired through a
+   component the index has never seen will look connected. Conversely, two
+   layers with no *declarable* relationship are called disconnected even if a
+   human would glue them with a script. It also cannot see partial wiring: a
+   producer that feeds one consumer counts as consumed, however many it should
+   feed.
 
 ## Files
 

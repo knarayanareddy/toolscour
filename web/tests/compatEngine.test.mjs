@@ -21,6 +21,7 @@ import {
   gradeOf,
   intentForSlot,
   rankOf,
+  buildTopology,
   INTENT_FLOW,
   INTENT_RANK,
   ROLE,
@@ -298,6 +299,136 @@ test('every curated blueprint declares a non-inverted pipeline', () => {
       0,
       `${rec.title}: ${res.orderViolations.map((v) => `${v.from} before ${v.to}`).join(', ')}`
     );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 1c. topology: the stack as a graph
+// ---------------------------------------------------------------------------
+
+test('edges come from reachability in the flow DAG, not from array order', () => {
+  const db = repo({ id: 1, name: 'db', role: ROLE.STORE });
+  const srv = repo({ id: 2, name: 'srv', role: ROLE.SERVER });
+  const ui = repo({ id: 3, name: 'ui', role: ROLE.UI });
+
+  const topo = buildTopology([item(db, INTENT.STORE), item(srv, INTENT.SERVING), item(ui, INTENT.FRONTEND)]);
+  const pairs = topo.edges.map(([a, b]) => `${a.name}->${b.name}`).sort();
+  assert.deepEqual(pairs, ['db->srv', 'db->ui', 'srv->ui']);
+  assert.equal(topo.orphans.length, 0);
+  assert.equal(topo.unfed.length, 0);
+});
+
+test('a locally monotonic but globally wrong stack is caught by topology', () => {
+  // Training ranks 1 and a vector store ranks 2, so the order check is silent —
+  // yet no training run can ever feed a store: the two are separate graphs.
+  const res = scoreStack([
+    item(repo({ id: 1, name: 'trainer', role: ROLE.TRAINER }), INTENT.TRAINING),
+    item(repo({ id: 2, name: 'db', role: ROLE.STORE }), INTENT.STORE),
+  ]);
+  assert.equal(res.orderViolations.length, 0, 'order alone cannot see this');
+  assert.equal(res.topology.components, 2);
+  assert.equal(res.topology.nodes.length, 2);
+  assert.equal(res.topology.edges.length, 0);
+  assert.ok(res.frictions.some((f) => /Disconnected stack/.test(f.type)));
+  assert.ok(res.score < 60, `expected a topology penalty, got ${res.score}`);
+  assert.ok(res.frictions.filter((f) => /Orphan|Unconsumed|Disconnected/.test(f.type)).length >= 2);
+});
+
+test('a frontend with nothing behind it is an unfed terminal layer', () => {
+  // A code sandbox ranks above a UI but never feeds one, so the pair is
+  // monotonic in order and still leaves the terminal layer with no input.
+  const res = scoreStack([
+    item(repo({ id: 1, name: 'ui', role: ROLE.UI }), INTENT.FRONTEND),
+    item(repo({ id: 2, name: 'e2b', role: ROLE.SANDBOX }), INTENT.SANDBOX),
+  ]);
+  assert.equal(res.orderViolations.length, 0);
+  assert.equal(res.topology.unfed.length, 1);
+  assert.ok(res.frictions.some((f) => /Unfed terminal layer/.test(f.type)));
+});
+
+test('a store that nothing reads is reported as an unconsumed producer', () => {
+  const res = scoreStack([
+    item(repo({ id: 1, name: 'db', role: ROLE.STORE }), INTENT.STORE),
+    item(repo({ id: 2, name: 'db2', role: ROLE.STORE }), INTENT.RETRIEVAL),
+  ]);
+  assert.ok(res.topology.dangling.length >= 1 || res.topology.orphans.length >= 1);
+});
+
+test('disconnected layers are reported once per stack, not once per node', () => {
+  const res = scoreStack([
+    item(repo({ id: 1, name: 'db', role: ROLE.STORE }), INTENT.STORE),
+    item(repo({ id: 2, name: 'aider', role: ROLE.TRAINER }), INTENT.TRAINING),
+    item(repo({ id: 3, name: 'trl', role: ROLE.TRAINER }), INTENT.TRAINING),
+  ]);
+  assert.equal(res.topology.components, 3);
+  assert.equal(res.topology.orphans.length, 2);
+  const disconnected = res.frictions.filter((f) => /Disconnected stack/.test(f.type));
+  assert.equal(disconnected.length, 1);
+  assert.match(disconnected[0].desc, /3 separate groups/);
+});
+
+test('disconnection costs the orphan/producer rates, not the whole cap', () => {
+  const res = scoreStack([
+    item(repo({ id: 1, name: 'trainer', role: ROLE.TRAINER }), INTENT.TRAINING),
+    item(repo({ id: 2, name: 'db', role: ROLE.STORE }), INTENT.STORE),
+  ]);
+  // seams are fine (70); the graph costs one orphan (−8) and one producer (−5)
+  assert.equal(res.score, 57);
+});
+
+test('topology penalties stop at the cap', () => {
+  // Six terminal layers, none of them fed: the raw bill is 6 × −8 = −48,
+  // the cap is −25, and the duplicate-slot rule adds one −18 on top of it.
+  const items = [1, 2, 3, 4, 5, 6].map((i) =>
+    item(repo({ id: i, name: `ui${i}`, role: ROLE.UI }), INTENT.FRONTEND),
+  );
+  const res = scoreStack(items);
+  assert.equal(res.topology.unfed.length, 6);
+  assert.equal(res.redundancy.length, 1);
+  // seams 65 (55 base + 10 same intent) − 18 duplicate slot − 25 capped topology
+  assert.equal(res.score, 22, 'the sixth unfed layer costs nothing extra once capped');
+});
+
+test('one ranked layer is not an orphan; topology needs two', () => {
+  const single = scoreStack([item(repo({ id: 1, name: 'db', role: ROLE.STORE }), INTENT.STORE)]);
+  assert.equal(single.topology.orphans.length, 0);
+  assert.equal(single.score, 50);
+});
+
+test('two components in the same role and slot are redundancy, even when both are declared', () => {
+  const res = scoreStack([
+    item(repo({ id: 1, name: 'lancedb', role: ROLE.STORE }), INTENT.STORE),
+    item(repo({ id: 2, name: 'qdrant', role: ROLE.STORE }), INTENT.STORE),
+  ]);
+  assert.equal(res.redundancy.length, 1);
+});
+
+test('multi-stage roles and same-role-different-layer tools are not redundancy', () => {
+  const threeTrainers = scoreStack([
+    item(repo({ id: 1, name: 'peft', role: ROLE.TRAINER }), INTENT.TRAINING),
+    item(repo({ id: 2, name: 'deepspeed', role: ROLE.TRAINER }), INTENT.TRAINING),
+    item(repo({ id: 3, name: 'trl', role: ROLE.TRAINER }), INTENT.TRAINING),
+  ]);
+  assert.equal(threeTrainers.redundancy.length, 0, 'training stages are allowed to repeat');
+
+  const twoAgents = scoreStack([
+    item(repo({ id: 1, name: 'aider', role: ROLE.ORCHESTRATOR }), INTENT.ORCHESTRATION),
+    item(repo({ id: 2, name: 'pr-agent', role: ROLE.ORCHESTRATOR }), INTENT.GUARDRAILS),
+  ]);
+  assert.equal(twoAgents.redundancy.length, 0, 'different layers may share a role');
+});
+
+test('every curated blueprint is a connected pipeline', () => {
+  const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/public/data/stacks.json'), 'utf8')).recipes;
+  for (const rec of recipes) {
+    const items = rec.components
+      .filter((c) => c.found)
+      .map((c) => ({ repo: catalog.byId.get(c.id), intent: c.intent, role: c.role, layerLabel: c.role }));
+    const res = scoreStack(items);
+    assert.equal(res.topology.orphans.length, 0, `${rec.title}: orphan layers`);
+    assert.equal(res.topology.unfed.length, 0, `${rec.title}: unfed layers`);
+    assert.equal(res.topology.dangling.length, 0, `${rec.title}: unconsumed producers`);
+    assert.ok(res.topology.islands.length <= 1, `${rec.title}: disconnected`);
   }
 });
 

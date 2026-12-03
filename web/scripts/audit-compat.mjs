@@ -120,6 +120,21 @@ probe('two markdown collections in runtime layers',
   ['microsoft/generative-ai-for-beginners', 'rasbt/LLMs-from-scratch'],
   [INTENT.STORE, INTENT.SERVING], (s) => s < 25);
 
+// Topology: rank order alone cannot see a stack split into two pipelines. A
+// trainer (rank 1) before a store (rank 2) is monotonic and still disconnected.
+const splitA = scoreStack([
+  item(byFull.get('huggingface/peft'), INTENT.TRAINING),
+  item(byFull.get('lancedb/lancedb'), INTENT.STORE),
+]);
+console.log(
+  `  ${'trainer then store (monotonic, disconnected)'.padEnd(52)} ${String(splitA.score).padStart(3)}` +
+    `  inversions=${splitA.orderViolations.length} groups=${splitA.topology.components}` +
+    ` ${splitA.score < canonical.score ? 'ok' : 'FAIL'}`
+);
+if (splitA.orderViolations.length !== 0) failures.push('the topological probe should be monotonic');
+if (splitA.topology.components < 2) failures.push('disconnected stack was not detected');
+if (!(splitA.score < canonical.score)) failures.push('disconnected stack was not penalised');
+
 const core = ['FlagOpen/FlagEmbedding', 'lancedb/lancedb', 'vllm-project/vllm'];
 const before = scoreStack(core.map((n, i) => item(byFull.get(n.toLowerCase()), [INTENT.RETRIEVAL, INTENT.STORE, INTENT.SERVING][i]))).score;
 const after = scoreStack([...core, 'open-webui/open-webui'].map((n, i) => item(byFull.get(n.toLowerCase()),

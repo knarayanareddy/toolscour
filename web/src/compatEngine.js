@@ -67,6 +67,7 @@ export const INTENT = {
   SANDBOX: 'sandbox',
   PROTOCOL: 'protocol',
   MEDIA: 'media',
+  API: 'api',
   BASE_MODEL: 'base-model',
 };
 
@@ -84,6 +85,7 @@ export const ACCEPTS = {
   [INTENT.SANDBOX]: [ROLE.SANDBOX],
   [INTENT.PROTOCOL]: [ROLE.ADAPTER, ROLE.ORCHESTRATOR],
   [INTENT.MEDIA]: [ROLE.ASR, ROLE.TTS, ROLE.VISION, ROLE.MODEL],
+  [INTENT.API]: [ROLE.SERVER, ROLE.ORCHESTRATOR, ROLE.ADAPTER],
   [INTENT.BASE_MODEL]: [ROLE.MODEL, ROLE.TRAINER],
 };
 
@@ -100,6 +102,10 @@ const ADJACENT_INTENTS = [
   [INTENT.SERVING, INTENT.TRACING],
   [INTENT.SERVING, INTENT.GUARDRAILS],
   [INTENT.SERVING, INTENT.MEDIA],
+  [INTENT.SERVING, INTENT.API],
+  [INTENT.ORCHESTRATION, INTENT.API],
+  [INTENT.API, INTENT.FRONTEND],
+  [INTENT.STORE, INTENT.API],
   [INTENT.SERVING, INTENT.SANDBOX],
   [INTENT.SERVING, INTENT.BASE_MODEL],
   [INTENT.ORCHESTRATION, INTENT.FRONTEND],
@@ -147,6 +153,9 @@ export const INTENT_FLOW = [
   [INTENT.MEDIA, INTENT.FRONTEND],
   [INTENT.ORCHESTRATION, INTENT.FRONTEND],
   [INTENT.ORCHESTRATION, INTENT.SANDBOX],
+  [INTENT.SERVING, INTENT.API],
+  [INTENT.ORCHESTRATION, INTENT.API],
+  [INTENT.API, INTENT.FRONTEND],
 ];
 
 /**
@@ -168,6 +177,7 @@ export const INTENT_RANK = {
   [INTENT.SERVING]: 3,
   [INTENT.ORCHESTRATION]: 4,
   [INTENT.PROTOCOL]: 4,
+  [INTENT.API]: 4,
   [INTENT.SANDBOX]: 5,
   [INTENT.FRONTEND]: 5,
 };
@@ -176,6 +186,117 @@ export const INTENT_RANK = {
 const ORDER_EXEMPT = new Set([INTENT.TRACING, INTENT.EVALUATION, INTENT.GUARDRAILS, INTENT.MEDIA]);
 
 export const rankOf = (intent) => (intent && !ORDER_EXEMPT.has(intent) ? INTENT_RANK[intent] ?? null : null);
+
+// ---------------------------------------------------------------------------
+// Topology — the stack as a graph, not a sequence
+// ---------------------------------------------------------------------------
+
+/**
+ * Layers whose position is fixed by the flow, and which therefore take part in
+ * the topology. Cross-cutting observability and bidirectional media layers are
+ * excluded: they attach anywhere, so "unreachable" would be meaningless.
+ */
+const isTopologyNode = (intent) => Boolean(intent) && !ORDER_EXEMPT.has(intent);
+
+/** Consumers that are pointless without an upstream layer feeding them. */
+const MUST_BE_FED = new Set([INTENT.FRONTEND]);
+
+/** Producers that are pointless if nothing in the stack consumes them. */
+const MUST_FEED = new Set([INTENT.STORE, INTENT.RETRIEVAL]);
+
+const reach = (() => {
+  const adjacency = new Map();
+  for (const [from, to] of INTENT_FLOW) {
+    if (!adjacency.has(from)) adjacency.set(from, new Set());
+    adjacency.get(from).add(to);
+  }
+  const memo = new Map();
+  const walk = (node, seen) => {
+    if (memo.has(node)) return memo.get(node);
+    const out = new Set();
+    for (const next of adjacency.get(node) || []) {
+      if (seen.has(next)) continue;
+      out.add(next);
+      for (const far of walk(next, new Set([...seen, next]))) out.add(far);
+    }
+    memo.set(node, out);
+    return out;
+  };
+  return (from, to) => from !== to && walk(from, new Set([from])).has(to);
+})();
+
+/**
+ * Build the component graph.
+ *
+ * An edge u → v means "u can feed v": v's intent is downstream of u's in the
+ * flow DAG. Equal or unrelated intents produce no edge — they do not sit on the
+ * same pipeline path, which is exactly what the sequence check could not see.
+ */
+export function buildTopology(items) {
+  const nodes = items
+    .filter((it) => it && it.repo && isTopologyNode(it.intent ?? null))
+    .map((it) => ({
+      id: it.repo.id,
+      name: it.repo.name,
+      intent: it.intent,
+      label: it.layerLabel || it.intent,
+    }));
+
+  const edges = [];
+  for (const a of nodes) {
+    for (const b of nodes) {
+      if (a === b || a.id === b.id) continue;
+      if (reach(a.intent, b.intent)) edges.push([a, b]);
+    }
+  }
+
+  const degree = new Map(nodes.map((n) => [n, { in: 0, out: 0 }]));
+  edges.forEach(([a, b]) => {
+    degree.get(a).out += 1;
+    degree.get(b).in += 1;
+  });
+
+  // Weakly connected components (ignore direction).
+  const parent = new Map(nodes.map((n) => [n, n]));
+  const find = (x) => {
+    let root = x;
+    while (parent.get(root) !== root) root = parent.get(root);
+    return root;
+  };
+  edges.forEach(([a, b]) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  });
+  const groups = new Map();
+  nodes.forEach((n) => {
+    const root = find(n);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(n);
+  });
+
+  // A one-node "graph" has nothing to connect to; topology is only meaningful
+  // once at least two ranked layers exist.
+  const scoped = nodes.length > 1;
+  // A terminal (frontend) or producer (store) layer that touches nothing gets
+  // the diagnosis that names what is missing, not the generic "orphan".
+  const orphans = scoped
+    ? nodes.filter(
+        (n) =>
+          degree.get(n).in === 0 &&
+          degree.get(n).out === 0 &&
+          !MUST_BE_FED.has(n.intent) &&
+          !MUST_FEED.has(n.intent),
+      )
+    : [];
+  const unfed = scoped ? nodes.filter((n) => MUST_BE_FED.has(n.intent) && degree.get(n).in === 0) : [];
+  const dangling = scoped ? nodes.filter((n) => MUST_FEED.has(n.intent) && degree.get(n).out === 0) : [];
+  // Isolated single nodes are already reported as orphans — only count real
+  // (multi-node) islands here so one defect is not billed twice.
+  const islands = [...groups.values()].filter((g) => g.length > 1);
+
+  return { nodes, edges, orphans, unfed, dangling, islands, components: groups.size, degree };
+}
 
 const areIntentsAdjacent = (a, b) => {
   if (!a || !b) return false;
@@ -229,11 +350,19 @@ export const W = {
   LAYER_MISFIT: -8,
   ORDER_INVERSION: -5,
   ORDER_INVERSION_CAP: -15,
+  TOPOLOGY_ORPHAN: -8,
+  TOPOLOGY_UNFED: -8,
+  TOPOLOGY_DANGLING: -5,
+  TOPOLOGY_ISLAND: -5,
+  TOPOLOGY_CAP: -25,
   MEAN: 0.7,
   WEAKEST: 0.3,
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Roles that legitimately appear more than once inside one intent. */
+const MULTI_INSTANCE = new Set([ROLE.TRAINER]);
 
 // ---------------------------------------------------------------------------
 // Single seam
@@ -342,6 +471,7 @@ export function scoreStack(items) {
     redundancy: [],
     misfits: [],
     orderViolations: [],
+    topology: { nodes: [], edges: [], orphans: [], unfed: [], dangling: [], islands: [], components: 0 },
     coverage: { distinctRoles: 0, declaredIntents: 0, components: 0 },
   };
   if (present.length === 0) return empty;
@@ -387,13 +517,22 @@ export function scoreStack(items) {
   const byRole = new Map();
   present.forEach((it) => {
     const r = roleOf(it);
-    if (!r || r === ROLE.DOCS) return;
-    if (!byRole.has(r)) byRole.set(r, []);
-    byRole.get(r).push(it);
+    if (!r || r === ROLE.DOCS || MULTI_INSTANCE.has(r)) return;
+    if (byRole.has(r)) {
+      const anchor = byRole.get(r)[0];
+      // Same role is only a redundancy when the two also share a slot
+      // (same intent, or one left undeclared). A review agent and a coding
+      // agent are both orchestrators but sit in different layers.
+      const sameSlot = !anchor.intent || !it.intent || anchor.intent === it.intent;
+      if (sameSlot) byRole.get(r).push(it);
+      else byRole.set(`${r}::${it.intent}`, [it]);
+      return;
+    }
+    byRole.set(r, [it]);
   });
   const redundancy = [];
   byRole.forEach((group, role) => {
-    if (group.length > 1 && group.some((it) => !it.intent)) {
+    if (group.length > 1) {
       redundancy.push({ role, members: group.map((it) => it.repo.name) });
     }
   });
@@ -469,6 +608,51 @@ export function scoreStack(items) {
     })
   );
 
+  // --- topology: is this a connected pipeline at all? --------------------------
+  const distinct = [...new Map(present.map((it) => [it.repo.id ?? it.repo.name, it])).values()];
+  const topology = buildTopology(distinct.map((it) => ({
+    repo: it.repo,
+    intent: it.intent ?? null,
+    layerLabel: it.layerLabel,
+  })));
+  let topologyPenalty = 0;
+  topology.orphans.forEach((n) => {
+    topologyPenalty += W.TOPOLOGY_ORPHAN;
+    frictions.push({
+      type: 'Orphan layer',
+      pair: n.name,
+      desc: `"${n.label}" has no upstream or downstream partner in this stack — it sits outside the pipeline.`,
+    });
+  });
+  topology.unfed.forEach((n) => {
+    topologyPenalty += W.TOPOLOGY_UNFED;
+    frictions.push({
+      type: 'Unfed terminal layer',
+      pair: n.name,
+      desc: `"${n.label}" consumes something, but nothing in this stack feeds it.`,
+    });
+  });
+  topology.dangling.forEach((n) => {
+    topologyPenalty += W.TOPOLOGY_DANGLING;
+    frictions.push({
+      type: 'Unconsumed producer',
+      pair: n.name,
+      desc: `"${n.label}" stores or produces data that nothing in this stack reads.`,
+    });
+  });
+  if (topology.components > 1) {
+    topologyPenalty += Math.max(
+      W.TOPOLOGY_CAP,
+      Math.max(0, topology.islands.length - 1) * W.TOPOLOGY_ISLAND
+    );
+    frictions.push({
+      type: 'Disconnected stack',
+      pair: topology.islands.map((g) => g.map((n) => n.name).join(' + ')).join('  ‖  '),
+      desc: `The layers form ${topology.components} separate groups that never exchange data.`,
+    });
+  }
+  total += Math.max(W.TOPOLOGY_CAP, topologyPenalty);
+
   const distinctRoles = new Set(present.map(roleOf).filter(Boolean)).size;
   const declaredIntents = present.filter((it) => it.intent).length;
 
@@ -485,6 +669,7 @@ export function scoreStack(items) {
     redundancy,
     misfits,
     orderViolations,
+    topology,
     coverage: { distinctRoles, declaredIntents, components: present.length },
   };
 }
