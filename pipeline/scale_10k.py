@@ -32,14 +32,11 @@ from harvest_ai_tools import (
     get_token,
 )
 
-# High-precision AI keyword OR-group (fits GitHub's 256-char query limit)
-AI_KEYWORDS = (
-    '(llm OR gpt OR chatgpt OR "generative ai" OR "machine learning" OR '
-    '"deep learning" OR "neural network" OR "ai agent" OR agentic OR '
-    '"text-to-speech" OR "text-to-image" OR "stable diffusion" OR '
-    '"vector database" OR embeddings OR "fine-tuning" OR rlhf OR '
-    '"model serving" OR llmops OR rag)'
-)
+# High-precision AI keyword OR-group. GitHub GraphQL search constraints
+# (verified empirically 2026-12-03): full query < 256 chars, parenthesized
+# OR groups cap at 6 terms (7+ silently returns 0), and quoted phrases
+# inside OR groups break the query. So: exactly 6 single-word terms.
+AI_KEYWORDS = '(llm OR gpt OR chatgpt OR agentic OR embeddings OR rag)'
 
 # Flagship topics large enough to need their own star-sliced coverage
 SLICED_TOPICS = ["topic:llm", "topic:generative-ai"]

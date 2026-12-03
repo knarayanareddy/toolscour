@@ -12,14 +12,16 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write   # allow clearing duplicate github-pages artifacts on re-runs
 
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -33,9 +35,27 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 pipeline/harvest_ai_tools.py --pages 3
+          python3 pipeline/harvest_ai_tools.py --pages 3 --parallel 4 --no-legacy-windows
           python3 pipeline/shard_builder.py
           python3 pipeline/generate_stacks.py
+
+      - name: Validate Packed Index (integrity + gzip budget)
+        run: |
+          python3 -c "
+          import json, gzip
+          packed = json.load(open('web/public/catalog-packed.json'))
+          rows = packed['rows']
+          assert rows, 'catalog-packed.json has no rows'
+          assert all(len(r) == 15 for r in rows), 'Tier-1 rows must be 15 columns'
+          assert all(r[3] >= 500 for r in rows), 'sub-500 star record in Tier-1'
+          raw = open('web/public/catalog-packed.json','rb').read()
+          gz = len(gzip.compress(raw, compresslevel=9)) / 1024
+          print(f'Tier-1: {len(rows)} rows, {gz:.1f} KB gzip (budget 1800 KB)')
+          assert gz < 1800, f'Tier-1 gzip budget exceeded: {gz:.1f} KB'
+          stats = json.load(open('web/public/catalog-stats.json'))
+          print(f'Stats: {stats}')
+          print('Index validation passed.')
+          "
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -52,16 +72,70 @@ jobs:
         working-directory: web
         run: npm run build
 
+      - name: Verify Build Output
+        run: |
+          test -f web/dist/index.html || (echo 'dist/index.html missing' && exit 1)
+          test -f web/dist/catalog-packed.json || (echo 'catalog-packed.json missing from dist' && exit 1)
+          echo "Build output verified:"
+          ls -lh web/dist/ | head -n 20
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
+
+      # A workflow *re-run* re-uploads the Pages artifact, leaving two
+      # artifacts named "github-pages" in the same run. deploy-pages then
+      # fails with "Multiple artifacts named github-pages were unexpectedly
+      # found" (observed on run 46994433098, attempt 2). Purge any stale
+      # artifacts for this run before uploading so re-runs stay green.
+      - name: Purge Stale Pages Artifacts (re-run safety)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ids=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+                  --jq '.artifacts[] | select(.name=="github-pages") | .id')
+          for id in $ids; do
+            echo "deleting stale artifact $id"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
+          echo "artifact purge done"
 
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: 'web/dist'
 
+  deploy:
+    needs: build
+    # Only the default branch may publish. The `github-pages` environment
+    # enforces a custom branch policy (main only), so deploys from feature
+    # branches are rejected by GitHub before any step runs. Feature
+    # branches still get the full harvest + validate + build gate.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Retry job: the github-pages artifact fetch is a known transient GitHub
+  # infra flake ("No artifacts named github-pages were found"). The artifact
+  # persists for the run, so a second deploy attempt usually succeeds.
+  deploy-retry:
+    needs: [build, deploy]
+    if: failure() && needs.deploy.result == 'failure' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Retry Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

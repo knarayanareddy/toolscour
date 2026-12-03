@@ -41,7 +41,7 @@ Rules:
 
 | Role       | Face                  | Rules                                            |
 |------------|-----------------------|--------------------------------------------------|
-| Display    | **Bricolage Grotesque** | Wordmark + section headers. Tight tracking, weight ≤ 800. |
+| Display    | **Fraunces** (v3 Paper Atlas; was Bricolage Grotesque in v2) | Wordmark + section headers. Serif plate-atlas character. |
 | Body / UI  | **Instrument Sans**   | Everything readable. Weights 400–600.            |
 | Machine    | **JetBrains Mono**    | Catalog IDs, stats, chips, CLI, filters, telemetry. Mono says "this is a tool." |
 

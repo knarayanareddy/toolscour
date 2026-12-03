@@ -1,6 +1,6 @@
 # AI ToolScour 🛰️
 
-**Interactive 3D spatial explorer & architecture intelligence platform for 11,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
+**Interactive 3D spatial explorer & architecture intelligence platform for 15,000+ open-source AI tools, models, runtimes, agents, and skill packs.**
 
 AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosystem — foundation models, inference engines, agent frameworks, vector stores, fine-tuning stacks, **Agent Skill Packs (SKILL.md collections)**, and more — into a zero-cost static experience: sub-5ms tokenized search, a 60 FPS 3D knowledge galaxy, and a synergetic stack architect that scores your AI pipeline for hardware, primitive, and license compatibility.
 
@@ -92,7 +92,7 @@ npm run dev        # dev server on :5173
 npm run build      # production bundle -> web/dist
 ```
 
-The corpus (10,635 tools) is committed (`web/public/`), so the frontend runs without re-harvesting. The GitHub Actions workflow refreshes the data on every push and every Monday at 02:00 UTC.
+The corpus (15,009 tools) is committed (`web/public/`), so the frontend runs without re-harvesting. The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 99 topic/star/freshness slices, AI-gated).
 
 ---
 
