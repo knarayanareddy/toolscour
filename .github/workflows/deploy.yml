@@ -12,6 +12,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write   # allow clearing duplicate github-pages artifacts on re-runs
 
 concurrency:
   group: "pages"
@@ -82,6 +83,24 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+
+      # A workflow *re-run* re-uploads the Pages artifact, leaving two
+      # artifacts named "github-pages" in the same run. deploy-pages then
+      # fails with "Multiple artifacts named github-pages were unexpectedly
+      # found" (observed on run 46994433098, attempt 2). Purge any stale
+      # artifacts for this run before uploading so re-runs stay green.
+      - name: Purge Stale Pages Artifacts (re-run safety)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ids=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+                  --jq '.artifacts[] | select(.name=="github-pages") | .id')
+          for id in $ids; do
+            echo "deleting stale artifact $id"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
+          echo "artifact purge done"
 
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3

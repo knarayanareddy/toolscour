@@ -86,12 +86,19 @@ The Pages workflow re-harvests ephemerally on every push + daily cron.
    entries had no domain/artifact/beginner_intel/license_intel in
    `repos.json` and landed in the "Other" pseudo-domain (Tier-1) while
    Tier-2 defaulted them to Foundation — inconsistent. Now enriched.
-3. **CI deploy flake.** Run 46994433098 failed at `deploy-pages` with
-   *"No artifacts named github-pages were found"* — a known transient
-   GitHub infra issue (build + upload succeeded). Workflow split into
-   `build` → `deploy` → `deploy-retry` jobs so a transient deploy failure
-   auto-retries against the persisted artifact. Added index validation,
-   build-output verification, and a 45-min timeout.
+3. **CI deploy flake — two distinct failure modes, both fixed.**
+   - *Attempt 1* (run 46994433098): `deploy-pages` failed with
+     *"No artifacts named github-pages were found"* — transient GitHub
+     infra. Fixed by splitting `build` → `deploy` → `deploy-retry` so a
+     transient failure retries against the persisted artifact.
+   - *Attempt 2* (re-run of the same run): re-running re-uploads the Pages
+     artifact, so the run ends up with **two** artifacts named
+     `github-pages` and `deploy-pages` fails with *"Multiple artifacts
+     named github-pages were unexpectedly found (count 2)"*. Fixed by
+     purging stale `github-pages` artifacts for the run before uploading
+     (`actions: write` + a `gh api` sweep with `continue-on-error`).
+   Also added index validation, build-output verification, and a 45-min
+   timeout.
 
 ### 🟡 Significant — mitigated / documented
 
