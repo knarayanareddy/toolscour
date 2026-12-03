@@ -168,8 +168,16 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public"):
     with open(packed_path, "wb") as f:
         f.write(raw_bytes)
     gz_bytes = gzip.compress(raw_bytes, compresslevel=9)
+    gzip_kb = len(gz_bytes) / 1024
     print(f"✅ Tier 1 Packed Index: {packed_path} "
-          f"({len(raw_bytes) / 1024:.1f} KB raw, {len(gz_bytes) / 1024:.1f} KB gzip)")
+          f"({len(raw_bytes) / 1024:.1f} KB raw, {gzip_kb:.1f} KB gzip)")
+    # Blueprint §1.2: Tier-1 must stay < 1.8 MB gzipped (sub-5ms search budget).
+    if gzip_kb > 1800:
+        print(f"⚠️  WARNING: Tier-1 gzip {gzip_kb:.1f} KB exceeds 1800 KB budget — "
+              f"corpus growth is outpacing compression. Consider pruning stale records.")
+    else:
+        print(f"   Budget check: {gzip_kb:.1f} KB / 1800 KB "
+              f"({100 * gzip_kb / 1800:.1f}% used)")
 
     # ---- Tier 2 domain shards ----
     for slug, records in sorted(shards.items()):
@@ -178,6 +186,18 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public"):
             json.dump(records, f, separators=(",", ":"))
         print(f"  📁 Shard [{slug}]: {len(records)} deep records "
               f"({os.path.getsize(shard_path) / 1024:.1f} KB)")
+
+    # Prune stale shards (slugs no longer produced by the taxonomy) so the
+    # frontend never lazy-loads orphaned domain files.
+    details_dir = f"{base_dir}/data/details"
+    for fname in os.listdir(details_dir):
+        if not fname.endswith(".json"):
+            continue
+        slug = fname[:-5]
+        if slug not in shards:
+            stale_path = os.path.join(details_dir, fname)
+            print(f"  🧹 Pruning stale shard: {fname} ({os.path.getsize(stale_path) / 1024:.1f} KB)")
+            os.remove(stale_path)
 
     # ---- stats summary for the frontend badge ----
     stats = {
@@ -190,6 +210,15 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public"):
     with open(f"{base_dir}/catalog-stats.json", "w", encoding="utf-8") as f:
         json.dump(stats, f, separators=(",", ":"))
     print(f"📊 Stats: {stats}")
+
+    # ---- integrity validation (fail loudly, never ship a broken index) ----
+    assert len(compact_rows) == len(repos), "Tier-1 row count != corpus size"
+    assert all(len(r) == 15 for r in compact_rows), "Tier-1 rows must be 15 columns"
+    assert all(r[3] >= 500 for r in compact_rows), "Tier-1 contains sub-500★ records"
+    total_sharded = sum(len(v) for v in shards.values())
+    assert total_sharded == len(repos), f"Tier-2 shards hold {total_sharded} != {len(repos)}"
+    print(f"✅ Integrity check passed: {len(compact_rows)} rows, "
+          f"{total_sharded} deep records, all >=500★, 15-col schema")
 
 
 if __name__ == "__main__":

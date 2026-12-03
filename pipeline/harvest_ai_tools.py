@@ -40,6 +40,8 @@ from taxonomy_ai import enrich_repository_record
 MIN_STARS = 500  # Blueprint §3: strict minimum stars threshold
 
 # Topic-tagged discovery slices (Blueprint Agent 1 responsibilities)
+# 2025-2026 additions: agent-skills ecosystem (agentskills.io standard),
+# A2A protocol, vibe-coding / coding-agent wave, computer-use agents.
 AI_TOPIC_QUERIES = [
     "topic:llm",
     "topic:large-language-models",
@@ -79,9 +81,58 @@ AI_TOPIC_QUERIES = [
     "topic:machine-learning",
     "topic:onnx",
     "topic:cuda",
+    # --- 2025-2026 wave ---
+    "topic:agent-skills",
+    "topic:claude-skills",
+    "topic:codex-skills",
+    "topic:anthropic-skills",
+    "topic:gemini-skills",
+    "topic:agentskills",
+    "topic:a2a",
+    "topic:agent-to-agent",
+    "topic:vibe-coding",
+    "topic:coding-agent",
+    "topic:coding-agents",
+    "topic:computer-use",
+    "topic:browser-agent",
+    "topic:voice-agent",
+    "topic:voice-agents",
+    "topic:opencode",
+    "topic:openclaw",
+    "topic:deepseek",
+    "topic:qwen",
+    "topic:gemini-cli",
+    "topic:claude-code",
+    "topic:cursor",
+    "topic:windsurf",
+    "topic:goose",
+    "topic:aider",
+    "topic:swe-agent",
+    "topic:llama",
+    "topic:whisper",
+    "topic:ollama",
+    "topic:langchain",
+    "topic:langgraph",
+    "topic:crewai",
+    "topic:autogen",
+    "topic:nlp",
+    "topic:multimodal",
+    "topic:vision-language",
+    "topic:text-to-image",
+    "topic:text-to-video",
+    "topic:world-model",
+    "topic:embodied-ai",
+    "topic:slam",
+    "topic:tinyml",
+    "topic:edge-ai",
+    "topic:webgpu",
+    "topic:wasm",
 ]
 
 # Micro-star slice windows (Blueprint §3 acquisition agents)
+# NOTE: bare star windows (no AI qualifier) pull generic mega-repos
+# (linux, react, vue...) into the corpus. They are kept for methodology
+# continuity but the AI-gated windows below are the primary bulk path.
 STAR_WINDOWS = [
     "stars:>30000",
     "stars:15000..30000",
@@ -90,6 +141,41 @@ STAR_WINDOWS = [
     "stars:2000..4000",
     "stars:1000..2000",
     "stars:500..1000",
+]
+
+# High-precision AI qualifier (same OR-group as scale_10k.py Tier A) so
+# star-band slices stay AI-pure instead of admitting generic repos.
+# GitHub GraphQL search constraints (verified empirically 2026-12-03):
+#   - full query must stay under 256 chars
+#   - parenthesized OR groups cap at 6 terms (7+ silently returns 0)
+#   - quoted phrases inside OR groups break the query (returns 0)
+# So: exactly 6 single-word terms. Remaining signals (mcp, rlhf, ...)
+# are covered by the topic slices above.
+AI_QUALIFIER = '(llm OR gpt OR chatgpt OR agentic OR embeddings OR rag)'
+
+# AI-gated star windows: dense 500..5000 tail where new tools cross 500★.
+AI_GATED_WINDOWS = [
+    f"stars:500..800 {AI_QUALIFIER} sort:stars-desc",
+    f"stars:800..1200 {AI_QUALIFIER} sort:stars-desc",
+    f"stars:1200..2000 {AI_QUALIFIER} sort:stars-desc",
+    f"stars:2000..3500 {AI_QUALIFIER} sort:stars-desc",
+    f"stars:3500..6000 {AI_QUALIFIER} sort:stars-desc",
+    f"stars:6000..12000 {AI_QUALIFIER} sort:stars-desc",
+]
+
+# Freshness slices: catch the latest wave (pushed in the last ~12 months).
+# These are the "latest tools" bulk path — new repos crossing 500★ now.
+FRESHNESS_WINDOWS = [
+    "pushed:>=2026-01-01 stars:>=500 sort:stars-desc",
+    "pushed:>=2025-06-01 stars:>=500 sort:stars-desc",
+    "pushed:>=2026-01-01 topic:agent-skills stars:>=500",
+    "pushed:>=2026-01-01 topic:claude-skills stars:>=500",
+    "pushed:>=2026-01-01 topic:mcp stars:>=500",
+    "pushed:>=2026-01-01 topic:ai-agents stars:>=500",
+    "pushed:>=2026-01-01 topic:llm stars:>=500",
+    "pushed:>=2026-01-01 topic:generative-ai stars:>=500",
+    "pushed:>=2026-01-01 topic:coding-agent stars:>=500",
+    "pushed:>=2026-01-01 topic:vibe-coding stars:>=500",
 ]
 
 GRAPHQL_QUERY = """
@@ -156,38 +242,87 @@ def parse_node(node: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return enrich_repository_record(raw)
 
 
-def harvest_graphql(token: str, pages_per_query: int = 3, queries: Optional[List[str]] = None) -> Dict[int, Dict]:
-    """Runs topic slices + star windows through GitHub GraphQL search."""
+def _harvest_one_query(token: str, q: str, pages_per_query: int) -> Dict[int, Dict]:
+    """Runs a single search query through its pages. Thread-safe: returns
+    a local dict; the caller merges (avoids shared-state races).
+    Retries transient 403/429 (secondary rate limits) with backoff."""
+    harvested: Dict[int, Dict] = {}
+    cursor = None
+    for page in range(pages_per_query):
+        data = None
+        for attempt in range(4):
+            try:
+                data = graphql_request(GRAPHQL_QUERY, {"queryString": q, "cursor": cursor}, token)
+                break
+            except Exception as exc:
+                msg = str(exc)
+                if ("403" in msg or "429" in msg) and attempt < 3:
+                    wait = 2 * (2 ** attempt)
+                    print(f"  rate-limit on {q[:50]} page {page + 1}, retry in {wait}s")
+                    time.sleep(wait)
+                    continue
+                print(f"  warning on {q[:60]} page {page + 1}: {exc}")
+                break
+        if data is None:
+            break
+        if "errors" in data:
+            print(f"  GraphQL errors on {q[:60]}: {str(data['errors'])[:200]}")
+            break
+        search = data.get("data", {}).get("search", {})
+        nodes = search.get("nodes", [])
+        for n in nodes:
+            rec = parse_node(n)
+            if rec and rec["stars"] >= MIN_STARS:
+                harvested[rec["id"]] = rec
+        page_info = search.get("pageInfo", {})
+        if not page_info.get("hasNextPage"):
+            break
+        cursor = page_info.get("endCursor")
+        time.sleep(0.35)
+    return harvested
+
+
+def harvest_graphql(token: str, pages_per_query: int = 3, queries: Optional[List[str]] = None,
+                    parallel: int = 1, include_windows: bool = True) -> Dict[int, Dict]:
+    """Runs topic slices + star windows through GitHub GraphQL search.
+
+    parallel > 1 fans queries out across a thread pool (bulk mode).
+    include_windows=False skips the legacy bare star windows (pollution
+    source) and uses only AI-gated + freshness windows.
+    """
     harvested: Dict[int, Dict] = {}
     # Server-side stars floor keeps pages dense with qualifying repos
     topic_queries = [f"{q} stars:>=500" for q in (queries or AI_TOPIC_QUERIES)]
-    windows = [f"{w} sort:stars-desc" for w in STAR_WINDOWS]
-    all_queries = topic_queries + windows
+    if queries:
+        all_queries = topic_queries
+    elif include_windows:
+        windows = [f"{w} sort:stars-desc" for w in STAR_WINDOWS]
+        all_queries = topic_queries + windows + AI_GATED_WINDOWS + FRESHNESS_WINDOWS
+    else:
+        all_queries = topic_queries + AI_GATED_WINDOWS + FRESHNESS_WINDOWS
 
-    for i, q in enumerate(all_queries, 1):
-        print(f"[{i}/{len(all_queries)}] Query: {q}")
-        cursor = None
-        for page in range(pages_per_query):
-            try:
-                data = graphql_request(GRAPHQL_QUERY, {"queryString": q, "cursor": cursor}, token)
-                if "errors" in data:
-                    print(f"  GraphQL errors: {str(data['errors'])[:200]}")
-                    break
-                search = data.get("data", {}).get("search", {})
-                nodes = search.get("nodes", [])
-                for n in nodes:
-                    rec = parse_node(n)
-                    if rec and rec["stars"] >= MIN_STARS:
-                        harvested[rec["id"]] = rec
-                page_info = search.get("pageInfo", {})
-                if not page_info.get("hasNextPage"):
-                    break
-                cursor = page_info.get("endCursor")
-                time.sleep(0.35)
-            except Exception as exc:  # rate limits, network blips
-                print(f"  warning on page {page + 1}: {exc}")
-                time.sleep(2)
-                break
+    print(f"   {len(all_queries)} queries x {pages_per_query} pages "
+          f"(parallel={parallel}, windows={'legacy+ai-gated+freshness' if include_windows else 'ai-gated+freshness'})")
+
+    if parallel and parallel > 1:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=parallel) as pool:
+            futures = {pool.submit(_harvest_one_query, token, q, pages_per_query): q
+                       for q in all_queries}
+            done = 0
+            for fut in as_completed(futures):
+                done += 1
+                q = futures[fut]
+                try:
+                    part = fut.result()
+                    harvested.update(part)
+                    print(f"[{done}/{len(all_queries)}] {q[:70]} -> {len(part)} repos")
+                except Exception as exc:
+                    print(f"[{done}/{len(all_queries)}] {q[:70]} FAILED: {exc}")
+    else:
+        for i, q in enumerate(all_queries, 1):
+            print(f"[{i}/{len(all_queries)}] Query: {q}")
+            harvested.update(_harvest_one_query(token, q, pages_per_query))
     return harvested
 
 
@@ -195,7 +330,11 @@ def harvest_huggingface(limit: int = 300) -> List[Dict[str, Any]]:
     """
     Best-effort Hugging Face Hub harvest: surfaces Hub-native tooling repos
     (spaces/tools with GitHub mirrors) that meet the stars threshold.
-    Returns normalized raw records; empty list when unreachable.
+    Every record is passed through enrich_repository_record() so HF entries
+    carry the same domain/artifact/beginner_intel/license_intel schema as
+    GitHub records (previously they bypassed enrichment and landed in the
+    "Other" pseudo-domain with default Tier-2 intel).
+    Returns enriched records; empty list when unreachable.
     """
     results = []
     try:
@@ -210,7 +349,7 @@ def harvest_huggingface(limit: int = 300) -> List[Dict[str, Any]]:
                 continue
             pipeline_tag = m.get("pipeline_tag") or ""
             tags = m.get("tags") or []
-            results.append({
+            raw = {
                 "id": f"hf-{model_id.replace('/', '--')}",
                 "name": model_id.split("/")[-1],
                 "owner": model_id.split("/")[0],
@@ -223,8 +362,9 @@ def harvest_huggingface(limit: int = 300) -> List[Dict[str, Any]]:
                 "pushed_at": m.get("lastModified"),
                 "source": "huggingface",
                 "url": f"https://huggingface.co/{model_id}",
-            })
-        print(f"🤗 Hugging Face Hub: {len(results)} qualifying model artifacts")
+            }
+            results.append(enrich_repository_record(raw))
+        print(f"🤗 Hugging Face Hub: {len(results)} qualifying model artifacts (enriched)")
     except Exception as exc:
         print(f"🤗 Hugging Face Hub unavailable, skipping: {exc}")
     return results
@@ -268,6 +408,9 @@ def main():
     parser.add_argument("--pages", type=int, default=3, help="pages per GraphQL query")
     parser.add_argument("--topics", type=str, default="", help="comma-separated override of topic queries")
     parser.add_argument("--no-hf", action="store_true", help="skip Hugging Face Hub harvest")
+    parser.add_argument("--parallel", type=int, default=1, help="worker threads for bulk parallel harvest (default 1 = sequential)")
+    parser.add_argument("--no-legacy-windows", action="store_true",
+                        help="skip bare star windows; use AI-gated + freshness windows only")
     parser.add_argument("--output", type=str, default="web/public/repos.json")
     args = parser.parse_args()
 
@@ -279,7 +422,9 @@ def main():
 
     records: List[Dict[str, Any]] = []
     if token:
-        gh_records = harvest_graphql(token, pages_per_query=args.pages, queries=topics)
+        gh_records = harvest_graphql(token, pages_per_query=args.pages, queries=topics,
+                                     parallel=args.parallel,
+                                     include_windows=not args.no_legacy_windows)
         records.extend(gh_records.values())
         print(f"🐙 GitHub GraphQL: {len(gh_records)} repos >= {MIN_STARS} stars")
     else:

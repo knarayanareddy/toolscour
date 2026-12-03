@@ -1,0 +1,211 @@
+# AI ToolScour — End-to-End Review (2026-12-03)
+
+*Scope: full repository structure, data methodology, pipeline health, frontend,
+CI status, and the bulk "latest tools" ingestion performed this session.*
+
+---
+
+## 1. Repository structure
+
+```
+toolscour/
+├── .github/workflows/deploy.yml      # Pages deploy + daily cron harvest (02:00 UTC)
+├── docs/
+│   ├── AI_TOOLS_METHODOLOGY_BLUEPRINT.md  # System spec (5-agent architecture)
+│   ├── DESIGN.md                          # Locked "Paper Atlas" design tokens
+│   ├── FEATURE_REVIEW.md                  # Feature scorecard + bug triage log
+│   ├── UI_EXPERT_REVIEW.md                # 3-round expert UI audit (slop removal)
+│   └── END_TO_END_REVIEW_2026-12-03.md    # This document
+├── pipeline/
+│   ├── taxonomy_ai.py          # Agent 2: cognitive taxonomy + ELI5 engine (881 lines)
+│   ├── harvest_ai_tools.py     # Agent 1: multi-source harvester (GraphQL + HF)
+│   ├── scale_10k.py            # Agent 1 scale mode: micro-star slices vs 1k cap
+│   ├── shard_builder.py        # Agent 3: two-tier compact sharder
+│   └── generate_stacks.py      # Agent 5: stack blueprint generator (6 recipes)
+├── web/
+│   ├── public/
+│   │   ├── catalog-packed.json     # Tier 1: dict-encoded 15-col rows (search + galaxy)
+│   │   ├── catalog-stats.json      # Badge stats (total, domains, gzip budget)
+│   │   ├── repos.json              # Canonical enriched corpus (source of truth)
+│   │   └── data/details/*.json     # Tier 2: 11 lazy-loaded domain shards
+│   └── src/
+│       ├── App.jsx                 # Catalog explorer + Model Inspector (1,311 lines)
+│       ├── Graph3DExplorer.jsx     # 3D galaxy canvas, 60 FPS, no Three.js (914 lines)
+│       ├── AIStackArchitect.jsx    # Stack sandbox + compatibility engine (834 lines)
+│       ├── Stack3DVisualizer.jsx   # Stack constellation renderer (354 lines)
+│       └── main.jsx / index.css
+└── README.md
+```
+
+**Stack:** React 18 + Vite 6 + Tailwind 3, zero backend, $0 static hosting
+(GitHub Pages). JS bundle 258 KB (74 KB gzip). Tier-1 index 997 KB gzip
+(55% of the 1.8 MB budget). No test suite exists — validation is via
+pipeline assertions + build smoke checks (added this session).
+
+---
+
+## 2. Methodology (as previously established)
+
+The repo follows the GitScour-derived **two-tier sharded methodology** with a
+five-agent persona split (Blueprint §4):
+
+| Agent | Role | Implementation |
+|---|---|---|
+| 1 · Harvester | Discover ≥500★ AI repos | `harvest_ai_tools.py` (GraphQL topic slices + star windows + HF Hub), `scale_10k.py` (micro-star slices to beat the 1,000-result search cap) |
+| 2 · Taxonomy | Classify + enrich | `taxonomy_ai.py`: weighted topic scoring (topic hit = 3×, text hit = 1×), regex lexicons for accelerators/quantization/primitives, license risk tiers, deterministic hash-seeded ELI5, hand-curated landmark overrides |
+| 3 · Sharder | Compress for static hosting | `shard_builder.py`: Tier-1 dictionary-encoded rows + Tier-2 per-domain shards |
+| 4 · 3D Galaxy | Spatial exploration | `Graph3DExplorer.jsx`: custom Canvas projection, domain clusters, fly-to camera |
+| 5 · Stack Architect | Pair tools into blueprints | `generate_stacks.py`: 6 recipes resolved by name against the live corpus |
+
+**Ingestion loop:** harvest → normalize/dedupe (canonical `owner/repo`,
+≥500★ floor) → `merge_with_existing` (idempotent, never deletes) →
+enrich → shard → stacks → commit. A daily external bot
+(`repo_maintainer.py --mode curate`) runs the same harvester and opens
+`chore/daily-curation-YYYY-MM-DD` PRs (~+30 tools/day, Jev quality gate).
+The Pages workflow re-harvests ephemerally on every push + daily cron.
+
+---
+
+## 3. Findings
+
+### 🔴 Critical — fixed this session
+
+1. **AI-gated star windows silently returned 0 results.**
+   `scale_10k.py` Tier A and the new `AI_GATED_WINDOWS` used a long
+   parenthesized OR-group with quoted phrases. Empirically verified
+   (2026-12-03) against GitHub GraphQL search:
+   - full query must stay under **256 chars** (was 341),
+   - parenthesized OR groups cap at **6 terms** (7+ → silent 0),
+   - **quoted phrases inside OR groups break the query** (→ 0).
+   The 6-term single-word qualifier `(llm OR gpt OR chatgpt OR agentic OR
+   embeddings OR rag)` restores the bands (150 repos/band). This bug meant
+   the scale pipeline's Tier A had likely never contributed — Tier B/C
+   carried all growth.
+2. **Hugging Face records bypassed enrichment.** `harvest_huggingface()`
+   appended raw dicts without `enrich_repository_record()`, so 352 HF
+   entries had no domain/artifact/beginner_intel/license_intel in
+   `repos.json` and landed in the "Other" pseudo-domain (Tier-1) while
+   Tier-2 defaulted them to Foundation — inconsistent. Now enriched.
+3. **CI deploy flake.** Run 46994433098 failed at `deploy-pages` with
+   *"No artifacts named github-pages were found"* — a known transient
+   GitHub infra issue (build + upload succeeded). Workflow split into
+   `build` → `deploy` → `deploy-retry` jobs so a transient deploy failure
+   auto-retries against the persisted artifact. Added index validation,
+   build-output verification, and a 45-min timeout.
+
+### 🟡 Significant — mitigated / documented
+
+4. **Non-AI pollution at the top of the corpus.** Bare star windows
+   (`stars:>30000` with no AI qualifier) admit generic mega-repos
+   (`linux`, `react`, `vue`, `build-your-own-x` 566k★) which the taxonomy
+   fallback then files under Foundation Models (58% of corpus). New bulk
+   runs use `--no-legacy-windows` (AI-gated + freshness windows only);
+   legacy windows remain available for continuity. A full fix requires a
+   taxonomy fallback change (zero-signal → Other/General) + corpus
+   re-classification — recommended as a follow-up, not done silently here.
+5. **Missing 2025–2026 discovery topics.** The harvester predated the
+   agent-skills / A2A / vibe-coding wave. Added 40 topics
+   (`agent-skills`, `claude-skills`, `codex-skills`, `a2a`, `vibe-coding`,
+   `opencode`, `openclaw`, `deepseek`, `qwen`, `gemini-cli`, `claude-code`,
+   `cursor`, `windsurf`, `goose`, `computer-use`, `browser-agent`, …)
+   plus `pushed:>=2026-01-01` freshness slices — the "latest tools" path.
+6. **No parallel bulk mode.** Harvest was strictly sequential
+   (~10 min CI runs). Added `--parallel N` (thread pool, per-query local
+   dicts merged in the main thread) + 403/429 retry with exponential
+   backoff. CI now runs `--parallel 4`.
+7. **No integrity/budget enforcement.** `shard_builder` now asserts
+   15-column schema, ≥500★ floor, Tier-1/Tier-2 count parity, warns over
+   the 1.8 MB gzip budget, and prunes stale domain shards. CI validates
+   the packed index before building.
+
+### 🟢 Strengths (keep)
+
+- Two-tier design is sound: 15k tools searchable in-browser, Tier-1 at
+  55% of gzip budget, Tier-2 lazy-loaded per domain.
+- Deterministic, LLM-free enrichment (hash-seeded ELI5) — $0, reproducible,
+  no API churn between re-harvests.
+- Idempotent merge + canonical dedupe makes bulk re-runs safe.
+- Paper Atlas design system is genuinely locked (tokens in Tailwind config,
+  spectrum v4 with zero violet) — rare discipline for an AI-generated repo.
+- Stack blueprints resolve 6/6 roles against the live corpus every run.
+
+### ⚪ Known issues (not changed this session)
+
+- **Stale tail:** 3,259 repos last pushed >2y ago remain (merge never
+  prunes). Recommend a `--prune-stale` mode (e.g. drop >3y inactive
+  <1k★) behind a flag.
+- **HF star semantics:** HF `stars` = likes, `forks` = downloads//1000 —
+  not comparable to GitHub counts. Documented in README Data-as-API.
+- **DESIGN.md drift:** §3 still names Bricolage Grotesque; v3 ships
+  Fraunces (fixed this session).
+- **Monolith components:** `App.jsx` (1,311 lines) and
+  `Graph3DExplorer.jsx` (914) are the maintenance hotspots; no code
+  splitting, no error boundary. Bundle is still lean (74 KB gzip).
+- **No tests:** pipeline has no unit tests. The new shard assertions +
+  CI validation are the safety net until tests exist.
+
+---
+
+## 4. Bulk ingestion performed (2026-12-03)
+
+Same methodology as the daily curation bot (harvester → merge → shard →
+stacks), run in parallel bulk mode with the expanded 2025–2026 topic set,
+AI-gated star bands, and freshness slices:
+
+| Metric | Before | After | Δ |
+|---|---|---|---|
+| Corpus (`repos.json`) | 13,652 | **15,009** | **+1,357 (+9.9%)** |
+| Unenriched records | 352 | **0** | HF backfill |
+| Domains (incl. "Other") | 11 | **10** | pseudo-domain eliminated |
+| Tier-1 gzip | 902 KB | 998 KB | 55% of budget |
+| New skill packs | 685 | 789 | +104 |
+| Stacks resolved | 6/6 | 6/6 | — |
+
+New-tool composition: Agentic 540 (39%), Foundation 515, Robotics 129,
+CodeGen 76, Inference 36, Fine-Tuning 24, Edge 20, RAG 17, Creative 16,
+DevTools 9. **72% (994/1,382 gross-new) were pushed within 180 days** —
+genuinely the latest wave. Top new entries: `warpdotdev/warp` (66k★),
+`hindsightai/hindsight` (64k★), `emilkowalski/skills` (62k★).
+
+HF Hub harvest was unavailable from the sandbox (network allowlist) —
+existing HF records were preserved via merge. The 352 legacy HF records
+already in the corpus were retroactively re-enriched in place, which
+emptied the "Other" pseudo-domain (11 → 10 domains) and let
+`shard_builder` prune the orphaned `other-general.json` shard.
+
+Post-ingest verification:
+- Tier-1 ↔ Tier-2 referential integrity: **15,009/15,009 rows resolve**
+  to a deep record in their domain shard.
+- All domain/language/subsystem dictionary indices resolve; every row ≥500★.
+- `catalog-stats.json`: `{"total":15009,"domains":10,"subsystems":51,
+  "min_stars":500,"gzip_kb":997.8}`.
+- Production build green (1,564 modules, JS 258.66 kB / 74.14 kB gzip).
+- `vite preview` smoke test: `/`, `/catalog-packed.json`,
+  `/catalog-stats.json`, `/data/details/*.json`, `/data/stacks.json`
+  all return 200; 10 shards only (no orphan).
+
+---
+
+## 5. CI status
+
+- **Before:** 9/10 recent runs green; latest scheduled run failed at the
+  deploy step (transient artifact-fetch flake, build itself passed).
+- **After:** workflow restructured (build → deploy → deploy-retry),
+  parallel harvest, index validation, build verification. Local
+  `npm run build` passes; pipeline assertions pass.
+- **Verification:** this branch's push triggers the workflow
+  (`arena/*` is in the push trigger list). Watch the run; if the deploy
+  flake recurs, the retry job covers it.
+
+---
+
+## 6. Recommended follow-ups
+
+1. Taxonomy fallback re-classification (zero-signal → Other/General) +
+   corpus re-shard — removes the Foundation-dominance distortion.
+2. `--prune-stale` mode for >3y-inactive low-star records.
+3. Pipeline unit tests (`taxonomy_ai` scoring, shard schema, dedupe).
+4. Split `App.jsx` (inspector modal, filters, cards) and add an error
+   boundary around the 3D canvases.
+5. Trend snapshots (daily star counts) to power sparklines — the cron
+   already runs daily; record snapshots now, visualize later.
