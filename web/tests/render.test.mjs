@@ -38,7 +38,7 @@ test('every extracted component renders with the props the page passes', () => {
 
   const output = execFileSync(process.execPath, [outfile], { encoding: 'utf8' });
   assert.doesNotMatch(output, /FAIL/, output);
-  for (const name of ['card', 'inspector', 'boundary', 'app']) {
+  for (const name of ['card', 'curatedCard', 'inspector', 'boundary', 'app']) {
     assert.match(output, new RegExp(`^${name}: ok`, 'm'), `${name} did not render`);
   }
 });

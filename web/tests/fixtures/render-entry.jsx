@@ -73,13 +73,18 @@ const details = {
 
 const cases = {
   card: <RepoCard repo={repo} onOpen={() => {}} />,
+  // The curated badge only renders when two lists agree, so it needs its own
+  // case: a missing prop there would silently drop the label from every card.
+  curatedCard: (
+    <RepoCard repo={repo} onOpen={() => {}} curatedLists={['awesome-llm', 'awesome-ai-agents']} />
+  ),
   inspector: (
     <RepoInspector
       details={details}
       tab="overview"
       onTabChange={() => {}}
       similarTools={[repo]}
-      curatedFor={() => ['awesome-ml']}
+      curatedFor={() => ['awesome-llm', 'awesome-ai-agents']}
       loadingShard={false}
       copiedText={null}
       onCopyClipboard={() => {}}
@@ -96,13 +101,21 @@ const cases = {
   app: <App />,
 };
 
+// Markup that must actually be present — a badge that silently stops rendering
+// is exactly the kind of regression this file exists to catch.
+const expected = {
+  curatedCard: /CURATED/,
+  inspector: /Curated ×2/,
+};
+
 let failed = 0;
 for (const [name, element] of Object.entries(cases)) {
   try {
     const html = renderToString(element);
-    const bad = /undefined/.test(html);
+    const missing = expected[name] && !expected[name].test(html);
+    const bad = /undefined/.test(html) || missing;
     if (bad) failed += 1;
-    console.log(`${name}: ${bad ? 'FAIL undefined in markup' : 'ok'} ${html.length}`);
+    console.log(`${name}: ${bad ? `FAIL ${missing ? 'expected markup missing' : 'undefined in markup'}` : 'ok'} ${html.length}`);
   } catch (err) {
     failed += 1;
     console.log(`${name}: FAIL ${err.message}`);
