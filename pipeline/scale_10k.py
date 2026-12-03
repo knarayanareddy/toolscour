@@ -89,6 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description="AI ToolScour 10k+ scale harvester")
     parser.add_argument("--step", type=int, default=60, help="micro-slice width for stars:500..2000")
     parser.add_argument("--pages", type=int, default=3, help="pages per query (50 results each)")
+    parser.add_argument("--parallel", type=int, default=1, help="worker threads for bulk parallel harvest")
     parser.add_argument("--output", type=str, default="web/public/repos.json")
     args = parser.parse_args()
 
@@ -100,7 +101,8 @@ def main():
     print(f"🚀 Scale harvest: {len(queries)} micro-slice / topic queries "
           f"(~{len(queries) * args.pages} GraphQL pages)")
 
-    harvested = harvest_graphql(token, pages_per_query=args.pages, queries=queries)
+    harvested = harvest_graphql(token, pages_per_query=args.pages, queries=queries,
+                                 parallel=args.parallel)
     print(f"🐙 Scale pass fetched {len(harvested)} qualifying repos")
 
     fresh = normalize_and_dedupe(list(harvested.values()))
