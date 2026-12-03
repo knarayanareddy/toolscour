@@ -193,9 +193,18 @@ Post-ingest verification:
 - **After:** workflow restructured (build → deploy → deploy-retry),
   parallel harvest, index validation, build verification. Local
   `npm run build` passes; pipeline assertions pass.
-- **Verification:** this branch's push triggers the workflow
-  (`arena/*` is in the push trigger list). Watch the run; if the deploy
-  flake recurs, the retry job covers it.
+- **Environment policy (found via run 47093290484):** the `github-pages`
+  environment enforces a custom branch policy (**main only**). The
+  workflow's `arena/*` push trigger therefore could never publish — the
+  deploy job was rejected by GitHub before any step ran
+  (*"Branch ... is not allowed to deploy to github-pages due to
+  environment protection rules"*). Deploy jobs are now gated with
+  `if: github.ref == 'refs/heads/main'`; feature branches run the full
+  harvest + validate + build gate and stay green, and only `main`
+  publishes. This also keeps unreleased work off the production site.
+- **Verification:** build job green on this branch (harvest, index
+  validation, npm build, output verification all success). Merging to
+  `main` will run the deploy path.
 
 ---
 

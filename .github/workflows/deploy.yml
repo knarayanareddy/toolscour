@@ -90,6 +90,11 @@ jobs:
 
   deploy:
     needs: build
+    # Only the default branch may publish. The `github-pages` environment
+    # enforces a custom branch policy (main only), so deploys from feature
+    # branches are rejected by GitHub before any step runs. Feature
+    # branches still get the full harvest + validate + build gate.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -105,7 +110,7 @@ jobs:
   # persists for the run, so a second deploy attempt usually succeeds.
   deploy-retry:
     needs: [build, deploy]
-    if: failure() && needs.deploy.result == 'failure'
+    if: failure() && needs.deploy.result == 'failure' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
