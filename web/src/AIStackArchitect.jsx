@@ -559,6 +559,15 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                   <span className="text-xs text-stone-500">
                     {customPoolAnalysis.selectedCount} of {customPool.length} layers filled
                   </span>
+                  {customPoolAnalysis.orderViolations?.length > 0 && (
+                    <>
+                      <span className="text-stone-400">&bull;</span>
+                      <span className="text-xs font-semibold text-rose-600">
+                        {customPoolAnalysis.orderViolations.length} inverted layer
+                        {customPoolAnalysis.orderViolations.length > 1 ? 's' : ''}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

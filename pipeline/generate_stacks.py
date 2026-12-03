@@ -46,9 +46,9 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "rag",
         "tagline": "A production-grade retrieval pipeline over confidential documents: embedded vector storage, high-throughput inference, cross-encoder reranking, and a polished chat UI.",
         "roles": [
+            {"label": "Embeddings & Reranking", "intent": "retrieval", "prefer": ["FlagEmbedding", "bge-m3", "rerankers", "jina-embeddings", "fastembed"]},
             {"label": "Embedded Vector Storage", "intent": "store", "prefer": ["lancedb", "qdrant", "chroma", "sqlite-vec", "pgvector"]},
             {"label": "High-Throughput Inference", "intent": "serving", "prefer": ["vllm", "text-generation-inference", "sglang", "ollama"]},
-            {"label": "Embeddings & Reranking", "intent": "retrieval", "prefer": ["FlagEmbedding", "bge-m3", "rerankers", "jina-embeddings", "fastembed"]},
             {"label": "Chat Frontend", "intent": "frontend", "prefer": ["open-webui", "librechat", "chatbox", "lobe-chat"]},
         ],
         "why_it_works": "LanceDB embeds beside your app with zero servers; vLLM's PagedAttention keeps GPU memory fragmentation flat under concurrent queries; BGE reranking lifts retrieval precision exactly where enterprise docs are ambiguous.",
@@ -60,8 +60,8 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "code",
         "tagline": "An AI engineering loop that edits real repositories: AST-aware coding agent, local code-tuned model, and ephemeral sandboxes that keep experiments disposable.",
         "roles": [
-            {"label": "AST Code Transformer / Agent", "intent": "orchestration", "prefer": ["aider", "SWE-agent", "opencode", "open-interpreter"]},
             {"label": "Local Coding Model Server", "intent": "serving", "prefer": ["ollama", "vllm", "llama.cpp", "tabby"]},
+            {"label": "AST Code Transformer / Agent", "intent": "orchestration", "prefer": ["aider", "SWE-agent", "opencode", "open-interpreter"]},
             {"label": "Ephemeral Sandbox Runtime", "intent": "sandbox", "prefer": ["docker", "containerd", "podman", "e2b"]},
             {"label": "Review & Guardrails", "intent": "guardrails", "prefer": ["pr-agent", "semgrep", "ruff", "gitleaks"]},
         ],
@@ -74,9 +74,9 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "edge",
         "tagline": "Ship a neural camera that classifies and tracks objects on a $30 board or a phone, fully offline.",
         "roles": [
+            {"label": "Quantization & Compression", "intent": "training", "prefer": ["llm-compressor", "auto-gptq", "onnxruntime", "brevitas"]},
             {"label": "Compact Vision Model", "intent": "media", "prefer": ["ultralytics", "yolov5", "mmpretrain", "efficientvit"]},
             {"label": "Mobile / Edge Runtime", "intent": "serving", "prefer": ["ncnn", "executorch", "tflite", "mnn", "media-pipeline"]},
-            {"label": "Quantization & Compression", "intent": "training", "prefer": ["llm-compressor", "auto-gptq", "onnxruntime", "brevitas"]},
             {"label": "Telemetry Dashboard", "intent": "evaluation", "prefer": ["fiftyone", "label-studio", "cvat", "grafana"]},
         ],
         "why_it_works": "INT8 post-training quantization shrinks vision models 4x with <1% accuracy loss; NCNN/MNN run kernel-fused graphs on ARM NEON without a heavyweight framework; FiftyOne closes the data loop.",
@@ -88,7 +88,7 @@ STACK_RECIPES: List[Dict[str, Any]] = [
         "goal": "training",
         "tagline": "Turn a general open-weights model into a domain expert: efficient LoRA adapters, distributed training backbone, and alignment pass.",
         "roles": [
-            {"label": "Open Weights Base Model", "intent": "base-model", "prefer": ["transformers", "llama-models", "gemma", "mlx-examples", "open-weight repos"]},
+            {"label": "Open Weights Base Model", "intent": "base-model", "prefer": ["Qwen3", "gemma", "DeepSeek-V3", "llama-models", "transformers"]},
             {"label": "PEFT Fine-Tuning Engine", "intent": "training", "prefer": ["unsloth", "axolotl", "peft", "llama-factory"]},
             {"label": "Distributed Training Backbone", "intent": "training", "prefer": ["DeepSpeed", "torchtitan", "Megatron-LM", "accelerate"]},
             {"label": "Alignment (DPO/RLHF) Runner", "intent": "training", "prefer": ["trl", "OpenRLHF", "alignment-handbook", "axolotl"]},

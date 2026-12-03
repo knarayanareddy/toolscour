@@ -127,6 +127,56 @@ const ADJACENCY = new Set(
   ADJACENT_INTENTS.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`])
 );
 
+/**
+ * Directed data flow. Adjacency says two layers *can* integrate; the flow says
+ * which one feeds the other. Ranks are the layer order a correct pipeline
+ * follows, and a declared stack whose ranks go backwards is an inverted
+ * pipeline — the UI calling the vector store before anything reads it.
+ */
+export const INTENT_FLOW = [
+  [INTENT.BASE_MODEL, INTENT.TRAINING],
+  [INTENT.BASE_MODEL, INTENT.SERVING],
+  [INTENT.BASE_MODEL, INTENT.MEDIA],
+  [INTENT.TRAINING, INTENT.SERVING],
+  [INTENT.RETRIEVAL, INTENT.STORE], // embeddings are indexed into the store
+  [INTENT.STORE, INTENT.SERVING],
+  [INTENT.STORE, INTENT.ORCHESTRATION],
+  [INTENT.RETRIEVAL, INTENT.ORCHESTRATION],
+  [INTENT.SERVING, INTENT.ORCHESTRATION],
+  [INTENT.SERVING, INTENT.FRONTEND],
+  [INTENT.MEDIA, INTENT.FRONTEND],
+  [INTENT.ORCHESTRATION, INTENT.FRONTEND],
+  [INTENT.ORCHESTRATION, INTENT.SANDBOX],
+];
+
+/**
+ * Canonical layer ranks. A stack should read upstream → downstream:
+ *
+ *   0 base-model → 1 training → 2 retrieval/store → 3 serving
+ *   → 4 orchestration/protocol → 5 sandbox/frontend
+ *
+ * Every INTENT_FLOW edge must satisfy rank[from] <= rank[to] (asserted in
+ * web/tests). Observability layers attach anywhere; media engines sit on both
+ * ends of a pipeline (ASR before the LLM, TTS after it), so neither is ranked.
+ */
+export const INTENT_RANK = {
+  [INTENT.BASE_MODEL]: 0,
+  [INTENT.TRAINING]: 1,
+  [INTENT.RETRIEVAL]: 2,
+  [INTENT.STORE]: 2,
+  [INTENT.MEDIA]: 2, // sits at the input or output end; see ORDER_EXEMPT
+  [INTENT.SERVING]: 3,
+  [INTENT.ORCHESTRATION]: 4,
+  [INTENT.PROTOCOL]: 4,
+  [INTENT.SANDBOX]: 5,
+  [INTENT.FRONTEND]: 5,
+};
+
+/** Cross-cutting and bidirectional layers carry no fixed position. */
+const ORDER_EXEMPT = new Set([INTENT.TRACING, INTENT.EVALUATION, INTENT.GUARDRAILS, INTENT.MEDIA]);
+
+export const rankOf = (intent) => (intent && !ORDER_EXEMPT.has(intent) ? INTENT_RANK[intent] ?? null : null);
+
 const areIntentsAdjacent = (a, b) => {
   if (!a || !b) return false;
   if (a === b) return true;
@@ -164,7 +214,7 @@ export const W = {
   BASE: 55,
   ADJACENT_INTENT: 15,
   UNRELATED_INTENT: -12,
-  SAME_INTENT: 8,
+  SAME_INTENT: 10,
   SHARED_INTEROP: 10,
   PROTOCOL_INTEROP: 6, // in addition to SHARED_INTEROP
   SHARED_ACCELERATOR: 4,
@@ -177,6 +227,8 @@ export const W = {
   DOCS_COMPONENT: -35,
   REDUNDANT_ROLE: -18,
   LAYER_MISFIT: -8,
+  ORDER_INVERSION: -5,
+  ORDER_INVERSION_CAP: -15,
   MEAN: 0.7,
   WEAKEST: 0.3,
 };
@@ -289,6 +341,7 @@ export function scoreStack(items) {
     frictions: [],
     redundancy: [],
     misfits: [],
+    orderViolations: [],
     coverage: { distinctRoles: 0, declaredIntents: 0, components: 0 },
   };
   if (present.length === 0) return empty;
@@ -389,6 +442,33 @@ export function scoreStack(items) {
     }));
   total += misfits.length * W.LAYER_MISFIT;
 
+  // --- declared order vs the intent DAG ---------------------------------------
+  const orderViolations = [];
+  const ranked = present
+    .map((it) => ({ it, rank: rankOf(it.intent ?? null) }))
+    .filter((x) => x.rank != null);
+  for (let i = 0; i < ranked.length - 1; i += 1) {
+    const from = ranked[i];
+    const to = ranked[i + 1];
+    if (from.rank > to.rank) {
+      orderViolations.push({
+        from: from.it.layerLabel || from.it.intent,
+        to: to.it.layerLabel || to.it.intent,
+        fromRank: from.rank,
+        toRank: to.rank,
+        tools: [from.it.repo.name, to.it.repo.name],
+      });
+    }
+  }
+  total += Math.max(W.ORDER_INVERSION_CAP, orderViolations.length * W.ORDER_INVERSION);
+  orderViolations.forEach((v) =>
+    frictions.push({
+      type: 'Inverted layer order',
+      pair: `${v.tools[0]} → ${v.tools[1]}`,
+      desc: `${v.from} (rank ${v.fromRank}) is declared upstream of ${v.to} (rank ${v.toRank}); downstream data would flow backwards.`,
+    })
+  );
+
   const distinctRoles = new Set(present.map(roleOf).filter(Boolean)).size;
   const declaredIntents = present.filter((it) => it.intent).length;
 
@@ -404,6 +484,7 @@ export function scoreStack(items) {
     frictions,
     redundancy,
     misfits,
+    orderViolations,
     coverage: { distinctRoles, declaredIntents, components: present.length },
   };
 }

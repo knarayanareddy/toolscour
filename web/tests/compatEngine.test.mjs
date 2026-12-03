@@ -20,6 +20,9 @@ import {
   scoreStack,
   gradeOf,
   intentForSlot,
+  rankOf,
+  INTENT_FLOW,
+  INTENT_RANK,
   ROLE,
   INTENT,
   W,
@@ -197,6 +200,108 @@ test('scoring is deterministic', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 1b. declared order vs the intent DAG
+// ---------------------------------------------------------------------------
+
+test('the intent flow is a DAG and every edge respects the layer ranks', () => {
+  const nodes = new Set(INTENT_FLOW.flat());
+  const indeg = new Map([...nodes].map((n) => [n, 0]));
+  INTENT_FLOW.forEach(([, to]) => indeg.set(to, indeg.get(to) + 1));
+  const queue = [...indeg.entries()].filter(([, d]) => d === 0).map(([n]) => n);
+  const seen = [];
+  while (queue.length) {
+    const n = queue.shift();
+    seen.push(n);
+    INTENT_FLOW.filter(([from]) => from === n).forEach(([, to]) => {
+      indeg.set(to, indeg.get(to) - 1);
+      if (indeg.get(to) === 0) queue.push(to);
+    });
+  }
+  assert.equal(seen.length, nodes.size, 'INTENT_FLOW contains a cycle');
+
+  for (const [from, to] of INTENT_FLOW) {
+    const rf = INTENT_RANK[from];
+    const rt = INTENT_RANK[to];
+    assert.notEqual(rf, undefined, `${from} has no rank`);
+    assert.notEqual(rt, undefined, `${to} has no rank`);
+    assert.ok(rf <= rt, `edge ${from}(${rf}) → ${to}(${rt}) runs backwards in the rank table`);
+  }
+});
+
+test('an inverted pipeline is detected and penalised', () => {
+  const ui = repo({ id: 1, name: 'ui', role: ROLE.UI });
+  const srv = repo({ id: 2, name: 'srv', role: ROLE.SERVER });
+  const db = repo({ id: 3, name: 'db', role: ROLE.STORE });
+
+  const canonical = scoreStack([item(db, INTENT.STORE), item(srv, INTENT.SERVING), item(ui, INTENT.FRONTEND)]);
+  const inverted = scoreStack([item(ui, INTENT.FRONTEND), item(srv, INTENT.SERVING), item(db, INTENT.STORE)]);
+
+  assert.equal(canonical.orderViolations.length, 0);
+  assert.equal(inverted.orderViolations.length, 2);
+  assert.deepEqual(inverted.orderViolations[0].tools, ['ui', 'srv']);
+  assert.equal(inverted.score, canonical.score - 2 * Math.abs(W.ORDER_INVERSION));
+  assert.ok(inverted.frictions.some((f) => /Inverted layer order/.test(f.type)));
+});
+
+test('the inversion penalty is capped', () => {
+  const items = [
+    item(repo({ id: 1, name: 'ui', role: ROLE.UI }), INTENT.FRONTEND),
+    item(repo({ id: 2, name: 'c', role: ROLE.SANDBOX }), INTENT.SANDBOX),
+    item(repo({ id: 3, name: 'b', role: ROLE.ORCHESTRATOR }), INTENT.ORCHESTRATION),
+    item(repo({ id: 4, name: 'a', role: ROLE.SERVING === undefined ? ROLE.SERVER : ROLE.SERVER }), INTENT.SERVING),
+    item(repo({ id: 5, name: 'd', role: ROLE.STORE }), INTENT.STORE),
+    item(repo({ id: 6, name: 'e', role: ROLE.TRAINER }), INTENT.TRAINING),
+  ];
+  const res = scoreStack(items);
+  assert.ok(res.orderViolations.length >= 4);
+  assert.ok(res.score >= 5);
+});
+
+test('cross-cutting and bidirectional layers carry no rank', () => {
+  assert.equal(rankOf(INTENT.TRACING), null);
+  assert.equal(rankOf(INTENT.EVALUATION), null);
+  assert.equal(rankOf(INTENT.GUARDRAILS), null);
+  // media engines sit on both ends (ASR before the model, TTS after it)
+  assert.equal(rankOf(INTENT.MEDIA), null);
+  assert.equal(rankOf(INTENT.STORE), 2);
+  assert.equal(rankOf(null), null);
+});
+
+test('a cross-cutting layer anywhere in the stack is not an inversion', () => {
+  const items = [
+    item(repo({ id: 1, name: 't', role: ROLE.TRACER }), INTENT.TRACING),
+    item(repo({ id: 2, name: 'db', role: ROLE.STORE }), INTENT.STORE),
+    item(repo({ id: 3, name: 'g', role: ROLE.GUARDRAIL }), INTENT.GUARDRAILS),
+    item(repo({ id: 4, name: 'srv', role: ROLE.SERVER }), INTENT.SERVING),
+  ];
+  assert.equal(scoreStack(items).orderViolations.length, 0);
+});
+
+test('undeclared layers are skipped when checking order', () => {
+  const items = [
+    item(repo({ id: 1, name: 'srv', role: ROLE.SERVER }), INTENT.SERVING),
+    item(repo({ id: 2, name: 'aux', role: ROLE.STORE }), null),
+    item(repo({ id: 3, name: 'ui', role: ROLE.UI }), INTENT.FRONTEND),
+  ];
+  assert.equal(scoreStack(items).orderViolations.length, 0);
+});
+
+test('every curated blueprint declares a non-inverted pipeline', () => {
+  const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/public/data/stacks.json'), 'utf8')).recipes;
+  for (const rec of recipes) {
+    const items = rec.components
+      .filter((c) => c.found)
+      .map((c) => ({ repo: catalog.byId.get(c.id), intent: c.intent, role: c.role, layerLabel: c.role }));
+    const res = scoreStack(items);
+    assert.equal(
+      res.orderViolations.length,
+      0,
+      `${rec.title}: ${res.orderViolations.map((v) => `${v.from} before ${v.to}`).join(', ')}`
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 2. acceptance on the shipped artifacts
 // ---------------------------------------------------------------------------
 
@@ -218,8 +323,8 @@ test('the architecture-specific failure modes are separated', () => {
     names.map((n, i) => item(catalog.byFull.get(n.toLowerCase()), intents[i]));
 
   const coherent = scoreStack(pick(
-    ['lancedb/lancedb', 'vllm-project/vllm', 'FlagOpen/FlagEmbedding', 'open-webui/open-webui'],
-    [INTENT.STORE, INTENT.SERVING, INTENT.RETRIEVAL, INTENT.FRONTEND]
+    ['FlagOpen/FlagEmbedding', 'lancedb/lancedb', 'vllm-project/vllm', 'open-webui/open-webui'],
+    [INTENT.RETRIEVAL, INTENT.STORE, INTENT.SERVING, INTENT.FRONTEND]
   ));
   const redundant = scoreStack(pick(['lancedb/lancedb', 'qdrant/qdrant'], [INTENT.STORE, null]));
   const substitutes = scoreStack(pick(
@@ -240,9 +345,9 @@ test('the architecture-specific failure modes are separated', () => {
 
 test('adding the frontend does not lower a coherent stack (polyglot tax is gone)', () => {
   const core = [
+    item(catalog.byFull.get('flagopen/flagembedding'), INTENT.RETRIEVAL),
     item(catalog.byFull.get('lancedb/lancedb'), INTENT.STORE),
     item(catalog.byFull.get('vllm-project/vllm'), INTENT.SERVING),
-    item(catalog.byFull.get('flagopen/flagembedding'), INTENT.RETRIEVAL),
   ];
   const withUi = [...core, item(catalog.byFull.get('open-webui/open-webui'), INTENT.FRONTEND)];
 
