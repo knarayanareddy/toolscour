@@ -10,25 +10,13 @@ import {
 } from 'lucide-react';
 import Graph3DExplorer from './Graph3DExplorer.jsx';
 import AIStackArchitect from './AIStackArchitect.jsx';
+import RepoCard from './components/RepoCard.jsx';
+import RepoInspector from './components/RepoInspector.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 const slugify = (text) => {
   return (text || 'other-general').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 };
-
-// Spectral data colors for the 10 AI sectors — data, never decoration (docs/DESIGN.md)
-const DOMAIN_COLORS = {
-  'Foundation Models & Weights': '#3b5bdb',
-  'Local Inference Engines & Model Serving': '#0ca678',
-  'Agentic Frameworks & Multi-Agent Swarms': '#e03131',
-  'Vector Databases & Retrieval (RAG)': '#1098ad',
-  'Fine-Tuning, Pre-Training & Alignment': '#c2255c',
-  'AI Developer Tooling, Observability & Evaluation': '#66a80f',
-  'Autonomous Code Generation & IDE Intelligence': '#2b8a3e',
-  'Synthetic Media, Audio & Creative AI': '#e64980',
-  'Robotics, Embodied AI & World Models': '#e8590c',
-  'AI Frameworks, Apps & Product Builders': '#7f5539',
-};
-const domainHue = (domain) => DOMAIN_COLORS[domain] || '#94a3b8';
 
 export default function App() {
   const [repos, setRepos] = useState([]);
@@ -518,7 +506,9 @@ export default function App() {
           </div>
         ) : activeTab === 'stacks' ? (
           /* SYNERGETIC AI STACK ARCHITECT */
-          <AIStackArchitect repos={repos} onSelectRepo={(repo) => handleOpenRepoModal(repo)} />
+          <ErrorBoundary label="Stack Architect">
+            <AIStackArchitect repos={repos} onSelectRepo={(repo) => handleOpenRepoModal(repo)} />
+          </ErrorBoundary>
         ) : activeTab === 'graph3d' ? (
           /* 3D GALAXY VIEW */
           <div className="space-y-4">
@@ -549,11 +539,13 @@ export default function App() {
               </div>
             </div>
 
-            <Graph3DExplorer
-              repos={repos}
-              selectedDomain={selectedDomain}
-              onSelectRepo={(repo) => handleOpenRepoModal(repo)}
-            />
+            <ErrorBoundary label="3D catalog explorer">
+              <Graph3DExplorer
+                repos={repos}
+                selectedDomain={selectedDomain}
+                onSelectRepo={(repo) => handleOpenRepoModal(repo)}
+              />
+            </ErrorBoundary>
           </div>
         ) : (
           /* CATALOG EXPLORER */
@@ -829,112 +821,7 @@ export default function App() {
             {/* Tool Cards Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {visibleRepos.map((repo) => (
-                <div
-                  key={repo.id}
-                  onClick={() => handleOpenRepoModal(repo)}
-                  className="tick-card rise-in bg-paper-50 border border-paper-300 rounded-xl p-5 hover:border-star-500/40 hover:bg-paper-200 transition-all cursor-pointer flex flex-col justify-between group shadow-none relative overflow-hidden"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div className="min-w-0">
-                        <span className="micro-label text-stone-400 block mb-1">OBJ&middot;{repo.id}</span>
-                        <h3 className="text-base font-semibold text-stone-800 group-hover:text-star-600 transition-colors break-all leading-snug">
-                          <span className="text-stone-500 font-normal">{repo.owner} / </span>
-                          {repo.name}
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {repo.isSkill && (
-                          <span
-                            className="-rotate-3 text-[8px] font-mono font-bold tracking-[0.14em] px-1.5 py-0.5 rounded-sm border-[1.5px] border-star-600/60 text-star-700 bg-star-500/10"
-                            title="Agent Skill Pack — ships SKILL.md capability packages (agentskills.io standard)"
-                          >
-                            SKILL
-                          </span>
-                        )}
-                        <ExternalLink className="w-4 h-4 text-stone-500 group-hover:text-stone-900 transition-colors" />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5 mb-2.5">
-                      <span
-                        className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-md border"
-                        style={{
-                          color: domainHue(repo.domain),
-                          borderColor: domainHue(repo.domain) + '45',
-                          background: domainHue(repo.domain) + '14'
-                        }}
-                      >
-                        {repo.domain}
-                      </span>
-                      <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-paper-200 text-stone-600 border border-paper-400">
-                        {repo.subsystem}
-                      </span>
-                    </div>
-
-                    <div className="bg-paper-200 p-2.5 rounded-lg border border-paper-300 mb-3">
-                      <div className="flex items-center gap-1.5 text-[10px] font-semibold text-star-700 uppercase tracking-wide mb-1">
-                        <Lightbulb className="w-3 h-3 text-star-700" />
-                        <span>The Simple Explanation</span>
-                      </div>
-                      <p className="text-xs text-stone-800 leading-relaxed line-clamp-2">
-                        {repo.hook || repo.description}
-                      </p>
-                    </div>
-
-                    <div className="space-y-1.5 mb-1">
-                      {repo.accelerators && repo.accelerators.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <Cpu className="w-3 h-3 text-emerald-600 shrink-0" />
-                          {repo.accelerators.slice(0, 3).map((acc) => (
-                            <span key={acc} className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700 border border-emerald-500/30">
-                              {acc}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      {repo.quantization && repo.quantization.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <Package className="w-3 h-3 text-star-700 shrink-0" />
-                          {repo.quantization.slice(0, 4).map((q) => (
-                            <span key={q} className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-star-600 border border-amber-500/30">
-                              {q}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-paper-300 flex items-center justify-between text-xs text-stone-500">
-                    <div className="flex items-center space-x-3">
-                      <div className="flex items-center space-x-1 text-star-700 font-medium">
-                        <Star className="w-3.5 h-3.5 fill-star-500/30" />
-                        <span>{repo.stars.toLocaleString()}</span>
-                      </div>
-                      <div className="flex items-center space-x-1 text-stone-500">
-                        <GitFork className="w-3.5 h-3.5" />
-                        <span>{repo.forks.toLocaleString()}</span>
-                      </div>
-                      {repo.pushedDay >= 0 && repo.pushedDay <= 30 && (
-                        <span
-                          className="flex items-center gap-1 text-[10px] font-mono text-emerald-700"
-                          title={`Last push ${repo.pushedDay === 0 ? 'today' : `${repo.pushedDay} day${repo.pushedDay === 1 ? '' : 's'} ago`}`}
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          {repo.pushedDay === 0 ? 'today' : `${repo.pushedDay}d`}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center space-x-2">
-                      <span className="text-[11px] font-mono text-stone-600">{repo.language}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-paper-200 text-stone-600 border border-paper-400">
-                        {repo.license}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                <RepoCard key={repo.id} repo={repo} onOpen={handleOpenRepoModal} />
               ))}
             </div>
 
@@ -955,389 +842,23 @@ export default function App() {
       </main>
 
       {/* Model Inspector Modal */}
-      {activeRepoDetails && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-paper-50 border border-paper-300 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-6 border-b border-paper-300 bg-[#1b212b] flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <span
-                    className="text-xs px-2.5 py-0.5 rounded-full border font-mono font-medium"
-                    style={{
-                      color: domainHue(activeRepoDetails.domain),
-                      borderColor: domainHue(activeRepoDetails.domain) + '45',
-                      background: domainHue(activeRepoDetails.domain) + '14'
-                    }}
-                  >
-                    {activeRepoDetails.domain}
-                  </span>
-                  <span className="text-xs text-stone-500">&bull;</span>
-                  <span className="text-xs text-stone-600 font-medium">
-                    {activeRepoDetails.subsystem}
-                  </span>
-                  {activeRepoDetails.weights_available && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-ion-500/10 text-ion-600 border border-ion-500/30 font-semibold">
-                      Weights Available
-                    </span>
-                  )}
-                  {(() => {
-                    const lists = curatedFor(activeRepoDetails.id);
-                    if (!lists.length) return null;
-                    return (
-                      <span
-                        className="text-[10px] px-2 py-0.5 rounded-full bg-paper-200/60 text-stone-700 border border-paper-400/70 font-medium inline-flex items-center gap-1"
-                        title={`Featured in curated lists: ${lists.join(', ')}`}
-                      >
-                        <BookMarked className="w-3 h-3" />
-                        Featured in {lists.length} list{lists.length > 1 ? 's' : ''}
-                      </span>
-                    );
-                  })()}
-                  {activeRepoDetails.isSkill && (
-                    <span
-                      className="text-[10px] px-2 py-0.5 rounded-full bg-star-500/15 text-star-500 border border-star-500/40 font-mono font-semibold tracking-wide"
-                      title="Agent Skill Pack — ships SKILL.md capability packages (agentskills.io standard)"
-                    >
-                      SKILL PACK
-                    </span>
-                  )}
-                  {loadingShard && (
-                    <span className="text-[10px] text-star-700 flex items-center gap-1 animate-pulse">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      Loading deep shard...
-                    </span>
-                  )}
-                </div>
-                <h2 className="font-display text-2xl font-bold text-stone-900 tracking-tight flex items-center gap-2">
-                  <span className="text-stone-500 font-sans text-lg font-medium">{activeRepoDetails.owner} /</span> {activeRepoDetails.name}
-                </h2>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={copyEntryMarkdown}
-                  className="text-stone-500 hover:text-stone-900 p-1 rounded-lg hover:bg-paper-200 transition-colors"
-                  title="Copy this entry as a Markdown citation"
-                >
-                  {copiedText === 'entry-md' ? (
-                    <Check className="w-5 h-5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-5 h-5" />
-                  )}
-                </button>
-                <button
-                  onClick={() => setActiveRepoModal(null)}
-                  className="text-stone-500 hover:text-stone-900 p-1 rounded-lg hover:bg-paper-200 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Neighborhood: closest tools in the same subsystem */}
-            {similarTools.length > 0 && (
-              <div className="px-6 py-2.5 border-b border-paper-300 bg-paper-100 flex items-center gap-2 overflow-x-auto">
-                <span className="micro-label text-stone-400 shrink-0">SAME NEIGHBORHOOD</span>
-                {similarTools.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => handleOpenRepoModal(s)}
-                    className="shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-md border border-paper-400 bg-paper-200 hover:border-star-500/50 hover:bg-star-500/10 text-[10px] font-medium text-stone-700 transition-colors"
-                    title={`${s.owner}/${s.name} — ${s.subsystem}`}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: domainHue(s.domain) }} />
-                    {s.name}
-                    <span className="text-stone-400 font-mono">
-                      {s.stars >= 1000 ? `${Math.round(s.stars / 1000)}k★` : `${s.stars}★`}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Modal Tabs */}
-            <div className="flex items-center border-b border-paper-300 bg-paper-200 px-6 gap-6 text-xs font-semibold overflow-x-auto">
-              <button
-                onClick={() => setModalTab('overview')}
-                className={`py-3 border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${
-                  modalTab === 'overview'
-                    ? 'border-star-500 text-star-700'
-                    : 'border-transparent text-stone-500 hover:text-stone-800'
-                }`}
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>The Story &amp; Purpose</span>
-              </button>
-              <button
-                onClick={() => setModalTab('hardware')}
-                className={`py-3 border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${
-                  modalTab === 'hardware'
-                    ? 'border-star-500 text-star-700'
-                    : 'border-transparent text-stone-500 hover:text-stone-800'
-                }`}
-              >
-                <Cpu className="w-4 h-4" />
-                <span>Hardware &amp; Quantization</span>
-              </button>
-              <button
-                onClick={() => setModalTab('quickstart')}
-                className={`py-3 border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${
-                  modalTab === 'quickstart'
-                    ? 'border-star-500 text-star-700'
-                    : 'border-transparent text-stone-500 hover:text-stone-800'
-                }`}
-              >
-                <Play className="w-4 h-4" />
-                <span>Quickstart &amp; Alternatives</span>
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-6 text-xs flex-1">
-              {modalTab === 'overview' && (
-                <div className="space-y-6">
-                  <div className="bg-star-500/10 p-4 rounded-xl border border-star-500/30 space-y-3">
-                    <div className="flex items-center gap-2 text-star-600 font-bold uppercase tracking-wider text-[11px]">
-                      <Lightbulb className="w-4 h-4 text-star-700" />
-                      <span>What does this tool actually do?</span>
-                    </div>
-                    <p className="text-stone-800 text-sm leading-relaxed font-medium">
-                      {activeRepoDetails.beginner_intel?.what_it_does || activeRepoDetails.hook || activeRepoDetails.description}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-paper-200 p-4 rounded-xl border border-paper-300 space-y-2">
-                      <div className="flex items-center gap-1.5 text-star-700 font-semibold text-xs">
-                        <Flame className="w-3.5 h-3.5" />
-                        <span>Why does it matter?</span>
-                      </div>
-                      <p className="text-stone-600 leading-relaxed text-[11px]">
-                        {activeRepoDetails.beginner_intel?.why_it_matters || 'It solves hard AI engineering problems so teams can ship faster.'}
-                      </p>
-                    </div>
-
-                    <div className="bg-paper-200 p-4 rounded-xl border border-paper-300 space-y-2">
-                      <div className="flex items-center gap-1.5 text-emerald-600 font-semibold text-xs">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>When should you use it?</span>
-                      </div>
-                      <p className="text-stone-600 leading-relaxed text-[11px]">
-                        {activeRepoDetails.beginner_intel?.when_to_use || 'Best suited for production AI stacks requiring high performance.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Vital Stats */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-paper-200 p-3 rounded-xl border border-paper-300">
-                    <div>
-                      <span className="text-stone-500 block text-[10px]">Community Stars</span>
-                      <span className="text-sm font-semibold text-star-700 flex items-center gap-1 mt-0.5">
-                        <Star className="w-3.5 h-3.5 fill-star-600" />
-                        {activeRepoDetails.stars.toLocaleString()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-stone-500 block text-[10px]">Fork Count</span>
-                      <span className="text-sm font-semibold text-stone-800 flex items-center gap-1 mt-0.5">
-                        <GitFork className="w-3.5 h-3.5" />
-                        {activeRepoDetails.forks.toLocaleString()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-stone-500 block text-[10px]">Primary Language</span>
-                      <span className="text-sm font-semibold text-star-600 mt-0.5 block">
-                        {activeRepoDetails.language}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-stone-500 block text-[10px]">Maturity Rating</span>
-                      <span className="text-xs font-semibold text-emerald-600 mt-0.5 block truncate" title={activeRepoDetails.maturity?.rating}>
-                        {activeRepoDetails.maturity?.rating || 'Production Tested'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* License Risk */}
-                  <div className="bg-paper-200 p-4 rounded-xl border border-paper-300 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <ShieldAlert className="w-4 h-4 text-star-700" />
-                        <span className="font-semibold text-stone-800">Commercial Usability &amp; License Risk</span>
-                      </div>
-                      <span className="font-mono text-star-600 bg-star-500/10 px-2 py-0.5 rounded border border-star-500/20">
-                        {activeRepoDetails.license}
-                      </span>
-                    </div>
-                    <div className="text-stone-500 leading-relaxed text-[11px]">
-                      <strong>Status:</strong> {activeRepoDetails.license_intel?.commercial || 'Permissive Open Source'} &mdash; {activeRepoDetails.license_intel?.desc || 'Review repository license for details.'}
-                    </div>
-                    <div className="text-stone-500 text-[10px]">
-                      Risk tier: <span className={
-                        (activeRepoDetails.license_intel?.risk || 'Low') === 'Low' ? 'text-emerald-600' :
-                        (activeRepoDetails.license_intel?.risk === 'High' ? 'text-rose-400' : 'text-star-700')
-                      }>{activeRepoDetails.license_intel?.risk || 'Low'}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {modalTab === 'hardware' && (
-                <div className="space-y-6">
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-3 flex items-center gap-1.5">
-                      <Cpu className="w-4 h-4 text-emerald-600" />
-                      Detected Hardware Accelerators
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {(activeRepoDetails.accelerators || []).length === 0 ? (
-                        <span className="text-stone-500 text-[11px] italic">No accelerator primitives detected in metadata — likely CPU-portable or accelerator-agnostic.</span>
-                      ) : (
-                        activeRepoDetails.accelerators.map((acc) => (
-                          <span key={acc} className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-700 border border-emerald-500/30 font-medium text-xs flex items-center gap-1.5">
-                            <Zap className="w-3 h-3" />
-                            {acc}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-3 flex items-center gap-1.5">
-                      <Package className="w-4 h-4 text-star-700" />
-                      Quantization Formats
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {(activeRepoDetails.quantization || []).length === 0 ? (
-                        <span className="text-stone-500 text-[11px] italic">No quantization formats detected.</span>
-                      ) : (
-                        activeRepoDetails.quantization.map((q) => (
-                          <span key={q} className="px-3 py-1.5 rounded-lg bg-amber-100 text-star-600 border border-amber-500/30 font-medium text-xs">
-                            {q}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-3 flex items-center gap-1.5">
-                      <Zap className="w-4 h-4 text-star-700" />
-                      Engineering Primitives
-                    </label>
-                    <div className="space-y-2">
-                      {(activeRepoDetails.primitives || []).length === 0 ? (
-                        <span className="text-stone-500 text-[11px] italic">No architectural primitives detected.</span>
-                      ) : (
-                        activeRepoDetails.primitives.map((p) => (
-                          <div key={p} className="flex items-center gap-2.5 bg-paper-200 p-3 rounded-xl border border-paper-300 text-stone-800 text-xs">
-                            <Check className="w-4 h-4 text-star-700 shrink-0" />
-                            <span>{p}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  {(activeRepoDetails.usecases || []).length > 0 && (
-                    <div>
-                      <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-3 flex items-center gap-1.5">
-                        <Compass className="w-4 h-4 text-cyan-400" />
-                        Matched Use-Case Scenarios
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        {activeRepoDetails.usecases.map((u) => (
-                          <span key={u} className="px-3 py-1.5 rounded-lg bg-cyan-950/40 text-cyan-300 border border-cyan-500/30 text-xs">
-                            {u}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {modalTab === 'quickstart' && (
-                <div className="space-y-6">
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-2 flex items-center gap-1.5">
-                      <Play className="w-4 h-4 text-emerald-600" />
-                      Immediate Run / Installation Snippet
-                    </label>
-                    <div className="relative bg-[#101317] border border-stone-800 rounded-xl p-3 font-mono text-emerald-400 text-xs">
-                      <pre className="overflow-x-auto whitespace-pre-wrap">{activeRepoDetails.quickstart_code}</pre>
-                      <button
-                        onClick={() => copyToClipboard(activeRepoDetails.quickstart_code, 'quickstart')}
-                        className="absolute top-3 right-3 p-1.5 text-stone-500 hover:text-stone-900 rounded bg-paper-200 border border-paper-400 transition-colors"
-                        title="Copy command"
-                      >
-                        {copiedText === 'quickstart' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-3 flex items-center gap-1.5">
-                      <GitCompare className="w-4 h-4 text-cyan-400" />
-                      Notable Alternatives
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {(activeRepoDetails.beginner_intel?.alternatives || ['Comparable open-source engines', 'Managed cloud APIs']).map((alt, idx) => (
-                        <span key={idx} className="px-3 py-1.5 rounded-lg bg-paper-200 text-stone-800 border border-paper-400 font-medium text-xs">
-                          {alt}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-2">
-                      Git Clone Command
-                    </label>
-                    <div className="flex items-center justify-between bg-[#101317] border border-stone-800 rounded-lg p-2.5 font-mono text-stone-300">
-                      <span className="truncate mr-2">git clone {activeRepoDetails.url}.git</span>
-                      <button
-                        onClick={() => copyToClipboard(`git clone ${activeRepoDetails.url}.git`, 'clone')}
-                        className="p-1 text-stone-500 hover:text-stone-900 rounded hover:bg-paper-200 transition-colors shrink-0"
-                        title="Copy command"
-                      >
-                        {copiedText === 'clone' ? (
-                          <Check className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-paper-300 bg-[#1b212b] flex items-center justify-between">
-              <span className="text-[11px] text-stone-500">
-                {activeRepoDetails.pushed_at
-                  ? `Pushed: ${new Date(activeRepoDetails.pushed_at).toLocaleDateString()}`
-                  : 'Active open-source project'}
-              </span>
-              <a
-                href={activeRepoDetails.url}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2 bg-star-500 hover:bg-star-400 text-[#171204] rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
-              >
-                <span>View Source</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      <ErrorBoundary label="Model inspector">
+        {activeRepoDetails && (
+          <RepoInspector
+            details={activeRepoDetails}
+            tab={modalTab}
+            onTabChange={setModalTab}
+            similarTools={similarTools}
+            curatedFor={curatedFor}
+            loadingShard={loadingShard}
+            copiedText={copiedText}
+            onCopyClipboard={copyToClipboard}
+            onCopyEntryMarkdown={copyEntryMarkdown}
+            onOpenTool={handleOpenRepoModal}
+            onClose={() => setActiveRepoModal(null)}
+          />
+        )}
+      </ErrorBoundary>
 
       {/* Footer */}
       <footer className="border-t-4 border-double border-paper-400 bg-paper-200 py-4 mt-8 text-center text-xs text-stone-500">
