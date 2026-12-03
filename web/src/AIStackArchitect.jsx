@@ -153,11 +153,13 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
     }
   ];
 
-  // Resolve a recipe into live repo components
+  // Resolve a recipe into live repo components.
+  // Deterministic by construction: a layer either matches a published tool or is
+  // labelled as an unmatched reference component. It is never swapped for an
+  // unrelated repo — that used to render a different tool on every mount.
   const resolveRecipe = (recipe) => {
     const components = (recipe.roles || []).map((role) => {
       if (role.prefer) {
-        // server recipe: prefer exact names
         for (const pref of role.prefer) {
           const hit = repos.find(
             (r) =>
@@ -166,9 +168,12 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
           );
           if (hit) return { role: role.label, repo: hit };
         }
+        return { role: role.label, repo: null, reference: role.prefer[0] };
       }
+      // Client template layer: highest-adoption tool in the category (repos are
+      // star-sorted), never a random draw.
       const pool = categorized[role.category] || repos;
-      return { role: role.label, repo: pool[Math.floor(Math.random() * Math.min(pool.length, 50))] || repos[0] };
+      return { role: role.label, repo: pool[0] || repos[0] || null };
     });
     return { template: recipe, components };
   };
@@ -201,8 +206,11 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
     const text =
       `🚀 AI Stack Blueprint: ${activeStack.template.title}\n${activeStack.template.tagline || ''}\n\nArchitecture Stack:\n` +
       activeStack.components
-        .filter((c) => c.repo)
-        .map((c) => `• ${c.role}: ${c.repo.owner}/${c.repo.name} (${c.repo.url})`)
+        .map((c) =>
+          c.repo
+            ? `• ${c.role}: ${c.repo.owner}/${c.repo.name} (${c.repo.url})`
+            : `• ${c.role}: ${c.reference || 'unresolved'} (reference component — not in the AI index)`
+        )
         .join('\n') +
       `\n\nWhy this stack works:\n${activeStack.template.why_it_works || activeStack.template.whyItWorks || ''}\n\nTradeoffs:\n${activeStack.template.tradeoffs || ''}`;
     navigator.clipboard.writeText(text);
@@ -230,6 +238,10 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
       for (let j = i + 1; j < selectedRepos.length; j++) {
         const a = selectedRepos[i].repo;
         const b = selectedRepos[j].repo;
+
+        // A tool cannot integrate with itself: drop duplicate selections rather
+        // than scoring the same record against itself as "High Synergy".
+        if (a.id === b.id) continue;
 
         let pairScore = 40;
         let pairStatus = 'Compatible';
@@ -801,8 +813,23 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
                   </div>
                 </div>
               ) : (
-                <div key={idx} className="bg-paper-50 border border-dashed border-paper-300 rounded-xl p-4 flex items-center justify-center text-xs text-stone-500">
-                  {comp.role}: no corpus match yet
+                <div
+                  key={idx}
+                  className="bg-paper-50 border border-dashed border-paper-300 rounded-xl p-4 flex flex-col items-center justify-center text-center gap-1 text-xs text-stone-500"
+                >
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-star-700">
+                    {comp.role}
+                  </span>
+                  {comp.reference ? (
+                    <>
+                      <span className="font-mono text-[11px] text-stone-700">{comp.reference}</span>
+                      <span className="text-[10px] text-stone-500">
+                        Reference component &mdash; not in the AI index
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[10px] text-stone-500">no corpus match yet</span>
+                  )}
                 </div>
               )
             )}
