@@ -425,7 +425,19 @@ def merge_with_existing(fresh: List[Dict[str, Any]], index_file: str) -> List[Di
     merged = {r["id"]: r for r in existing}
     for r in fresh:
         merged[r["id"]] = r
-    return sorted(merged.values(), key=lambda x: x.get("stars", 0), reverse=True)
+
+    # Canonical collapse: the same repo can arrive under two ids (transfer,
+    # rename, or a curated-list link resolved after a re-harvest). Keep one row
+    # per owner/name — the richest record wins, so the catalog never shows a
+    # tool twice.
+    canonical: Dict[str, Dict[str, Any]] = {}
+    for r in merged.values():
+        key = f"{(r.get('owner') or '').lower()}/{(r.get('name') or '').lower()}"
+        current = canonical.get(key)
+        if current is None or (r.get("stars", 0), len(r.get("topics") or [])) > (
+                current.get("stars", 0), len(current.get("topics") or [])):
+            canonical[key] = r
+    return sorted(canonical.values(), key=lambda x: x.get("stars", 0), reverse=True)
 
 
 def main():

@@ -16,6 +16,7 @@ AI ToolScour harvests, classifies, and spatially maps the open-source AI ecosyst
 | **Two-Tier Sharded Index** | Tier 1 `catalog-packed.json` (dictionary-encoded, < 1.8 MB gzip) + 10 lazy-loaded Tier 2 domain shards |
 | **Sub-5ms Tokenized Search** | Full in-browser search across every tool, hook, primitive, accelerator, and quantization format |
 | **10 AI Domain Sectors** | Models & Weights · Inference & Serving · Agents & Swarms · RAG & Vectors · Fine-Tuning & Alignment · Observability & Evals · Code AI · Creative AI · Robotics · Apps & Frameworks |
+| **Curated Provenance** | 17 AI "awesome" lists are parsed into a `{repo_id → lists}` map; the inspector shows "Featured in N lists" — a trust signal independent of stars |
 | **Hardware Taxonomy** | Accelerator detection (CUDA, ROCm, Metal, Vulkan, WebGPU, SIMD…) + quantization formats (GGUF, GPTQ, AWQ, EXL2, FP8…) |
 | **3D Knowledge Galaxy** | Custom 60 FPS Canvas projection (no Three.js weight): domain planetary clusters, galaxy spiral, smooth fly-to camera, multi-hop neighborhood bridges |
 | **AI Stack Architect** | Pipeline-generated blueprints (voice agents, private RAG, code swarms…) + live compatibility test harness with 3D stack constellation |
@@ -92,7 +93,7 @@ npm run dev        # dev server on :5173
 npm run build      # production bundle -> web/dist
 ```
 
-The corpus is committed (`web/public/`), so the frontend runs without re-harvesting: **18,613 repos harvested, 11,417 published.** 4,387 non-AI repos are excluded by the AI-relevance gate and 2,809 stale repos (dormant 2–3 years below a star floor, landmarks protected) are evicted at shard time — see `pipeline/taxonomy_ai.py` and `pipeline/shard_builder.py`. Pass `--keep-non-ai` / `--keep-stale` to disable either filter. The raw corpus stays in `web/public/` for the pipeline but is stripped from the published bundle. The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 173 topic/star/freshness slices, AI-gated).
+The corpus is committed (`web/public/`), so the frontend runs without re-harvesting: **18,883 repos harvested, 11,607 published.** 4,387 non-AI repos are excluded by the AI-relevance gate and 2,809 stale repos (dormant 2–3 years below a star floor, landmarks protected) are evicted at shard time — see `pipeline/taxonomy_ai.py` and `pipeline/shard_builder.py`. Pass `--keep-non-ai` / `--keep-stale` to disable either filter. The raw corpus stays in `web/public/` for the pipeline but is stripped from the published bundle. The GitHub Actions workflow refreshes the data on every push and every day at 02:00 UTC (parallel bulk harvest over 173 topic/star/freshness slices, AI-gated).
 
 ---
 

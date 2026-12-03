@@ -412,3 +412,71 @@ loss outweighed removing 5 records — documented rather than silently applied.
 source of truth but the frontend never fetches it. A Vite `closeBundle` hook
 now strips it from `dist`, cutting the Pages artifact from 63 MB to 25 MB
 per deploy.
+
+---
+
+## 10. Curated-list integration — prototype of options B + A (PR #69)
+
+Scope review measured the awesome-list ecosystem before building anything:
+
+| Measurement | Result |
+|---|---|
+| `topic:awesome` repos ≥500★ | 1,517 |
+| sindresorhus/awesome → links / AI ones | 673 / ~0 at the head |
+| 8 AI lists → new candidates | 1,677 |
+| …clearing the ≥500★ floor | **11%** (median 8★) |
+| Catalog tools already featured in 6 lists | 397 (58 in ≥2) |
+
+Conclusion: the general master list is a directory of directories (mostly
+non-AI) and was rejected as a source; **AI-specific lists** are the valuable
+subset, and their best use is partly recall, partly provenance.
+
+### B) Discovery
+
+`pipeline/curated_lists.py` reads a 17-slug allowlist of AI lists, extracts
+`github.com/{owner}/{repo}` links, batches metadata lookups (40 repos per
+GraphQL call), then applies **the normal gates**: ≥500★, AI-relevance, not
+archived/fork. Lists are a recall aid, never a quality bypass.
+
+- 3,146 candidates → **425 qualified** (2,250 sub-500★ dropped, 217 failed the
+  AI gate, 196 archived/fork).
+- **270 genuinely new tools**, including projects the topic-tag harvest had
+  never surfaced: `CompVis/stable-diffusion` (73k★),
+  `facebookresearch/segment-anything` (55k★), `microsoft/BitNet` (43k★),
+  `lm-sys/FastChat` (40k★), `suno-ai/bark`, `stanfordnlp/dspy`, `jax-ml/jax`,
+  `facebookresearch/detectron2`, `pjreddie/darknet`, `QwenLM/Qwen3`.
+
+**Bug found and fixed during the prototype:** curated lists link *renamed*
+repos (`jmorganca/ollama`, `hwchase17/langchain`, `opendevin/OpenHands`).
+Trusting the link rewrote canonical records with stale owner names. Records
+are now keyed on GraphQL `nameWithOwner` (the canonical identity), and the
+406 old→canonical pairs are persisted to `data/curated-aliases.json` so the
+provenance pass can match stale links without re-resolving them.
+
+### A) Provenance
+
+`data/curated-lists.json` (21 KB) holds the 17 lists plus a
+`{repo_id: [list_idx]}` map, filtered to *published* rows only. The inspector
+renders a **"Featured in N lists"** chip with the full list in its tooltip.
+
+- **1,074 catalog tools tagged, 288 in 2+ lists.**
+- Zero cost in Tier 1 (no schema change, no extra rows).
+- Examples: `Significant-Gravitas/AutoGPT` (3 lists),
+  `FlowiseAI/Flowise` (3), `pycaret/pycaret` (3).
+
+### Cost and cadence
+
+| Pass | Runtime | Where |
+|---|---|---|
+| `--mode index` (provenance) | ~12 s (17 READMEs) | every CI run |
+| `--mode discovery` | ~7 min (~80 batched lookups) | periodic, manual |
+
+Bulk discovery is deliberately off the daily path: it is a curation event,
+not a refresh.
+
+### Verified
+
+- 27 tests green (9 new: link parsing, canonical naming, allowlist hygiene).
+- Published catalog 11,417 → **11,607**; corpus 18,613 → 18,883.
+- Tier-1 800.3 KB gzip (44.5% of budget) — unchanged schema.
+- Index ids resolve only to published rows (1,074/1,074).
