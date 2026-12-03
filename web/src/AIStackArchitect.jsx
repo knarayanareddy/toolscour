@@ -588,6 +588,41 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
             </div>
           </div>
 
+          {/* Data-flow topology */}
+          {customPoolAnalysis.topology?.nodes.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="font-bold uppercase tracking-wider text-stone-500">Data-flow graph</span>
+              <span className="text-stone-600">
+                {customPoolAnalysis.topology.nodes.length} layers &bull;{' '}
+                {customPoolAnalysis.topology.edges.length} verified feed path
+                {customPoolAnalysis.topology.edges.length === 1 ? '' : 's'} &bull;{' '}
+                {customPoolAnalysis.topology.components} group
+                {customPoolAnalysis.topology.components === 1 ? '' : 's'}
+              </span>
+              {customPoolAnalysis.topology.components > 1 && (
+                <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 font-semibold">
+                  disconnected
+                </span>
+              )}
+              {customPoolAnalysis.topology.unfed.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-star-500/20 text-star-700 font-semibold">
+                  {customPoolAnalysis.topology.unfed.length} unfed terminal
+                </span>
+              )}
+              {customPoolAnalysis.topology.dangling.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-star-500/20 text-star-700 font-semibold">
+                  {customPoolAnalysis.topology.dangling.length} unconsumed producer
+                </span>
+              )}
+              {customPoolAnalysis.topology.orphans.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-stone-500/15 text-stone-600 font-semibold">
+                  {customPoolAnalysis.topology.orphans.length} orphan layer
+                  {customPoolAnalysis.topology.orphans.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Pairwise matrix */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-600 mb-3 flex items-center gap-1.5">

@@ -35,7 +35,7 @@ STACK_RECIPES: List[Dict[str, Any]] = [
             {"label": "Audio Transcription (ASR)", "intent": "media", "prefer": ["whisper.cpp", "whisper", "faster-whisper", "whisper-timestamped"]},
             {"label": "Local Reasoning Engine", "intent": "serving", "prefer": ["llama.cpp", "ollama", "mlx-lm", "lmstudio"]},
             {"label": "Speech Synthesis (TTS)", "intent": "media", "prefer": ["ChatTTS", "CosyVoice", "piper", "Bark", "coqui-ai/TTS"]},
-            {"label": "Streaming Backend API", "intent": "serving", "prefer": ["fastapi", "litestar", "starlite", "flask"]},
+            {"label": "Streaming Backend API", "intent": "api", "prefer": ["fastapi", "litestar", "starlite", "flask"]},
         ],
         "why_it_works": "whisper.cpp and llama.cpp are both dependency-light C++ runtimes that saturate CPU SIMD units; ChatTTS closes the loop with natural prosody. Nothing leaves the machine, so latency stays sub-second and privacy is absolute.",
         "tradeoffs": "CPU-only speech synthesis caps concurrency; expect ~real-time TTS on 8+ cores. A GPU shifts every stage into high throughput.",
