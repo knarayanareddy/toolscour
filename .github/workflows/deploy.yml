@@ -76,6 +76,12 @@ jobs:
       - name: Compatibility Engine Tests (prescriptive model + acceptance)
         run: node --test "web/tests/*.test.mjs"
 
+      # The published numbers (blueprints, probes) are part of the product: if a
+      # change moves one of them off its documented value, the deploy stops here
+      # rather than shipping a scorecard nobody can reproduce.
+      - name: Published-score audit (no number regresses)
+        run: node web/scripts/audit-compat.mjs --strict
+
       - name: Install Frontend Dependencies
         working-directory: web
         run: npm ci
