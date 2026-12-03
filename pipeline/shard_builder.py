@@ -31,6 +31,9 @@ import re
 import sys
 from typing import Any, Dict, List
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from taxonomy_ai import score_ai_relevance, OTHER_DOMAIN
+
 
 def slugify(text: str) -> str:
     text = (text or "other-general").lower().replace("&", "and")
@@ -54,12 +57,40 @@ class DictEncoder:
         return {str(v): k for k, v in self.map.items()}
 
 
-def build_tiered_dataset(input_file: str, base_dir: str = "web/public"):
+def _is_ai_relevant(record: Dict[str, Any]) -> bool:
+    """Trust the enrichment flag; fall back to recomputing for legacy records."""
+    flag = record.get("ai_relevant")
+    if isinstance(flag, bool):
+        return flag
+    return score_ai_relevance(
+        record.get("name", ""),
+        record.get("description") or "",
+        record.get("topics") or [],
+        record.get("language"),
+    )["ai_relevant"]
+
+
+def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
+                         include_non_ai: bool = False):
     if not os.path.exists(input_file):
         raise SystemExit(f"Corpus not found: {input_file}. Run pipeline/harvest_ai_tools.py first.")
 
     with open(input_file, "r", encoding="utf-8") as f:
-        repos: List[Dict[str, Any]] = json.load(f)
+        corpus: List[Dict[str, Any]] = json.load(f)
+
+    # AI relevance gate: the catalog is an *AI tools* index. Repos that carry
+    # no AI signal (linux, react, awesome-lists, tutorials) used to fall into
+    # the Foundation fallback bucket; they are now excluded from the published
+    # index instead of being mislabelled. The raw corpus keeps them so the
+    # exclusion stays auditable and re-harvests stay idempotent.
+    excluded = [] if include_non_ai else [r for r in corpus if not _is_ai_relevant(r)]
+    excluded_ids = {id(r) for r in excluded}
+    repos = [r for r in corpus if id(r) not in excluded_ids]
+    if excluded:
+        print(f"🚫 Excluding {len(excluded)} non-AI repos "
+              f"({len(excluded) / len(corpus):.1%} of corpus) from the catalog")
+        for r in sorted(excluded, key=lambda x: -x.get("stars", 0))[:5]:
+            print(f"     - {r.get('owner')}/{r.get('name')} ({r.get('stars')}★)")
 
     print(f"📦 Packing {len(repos)} AI tools into two-tier sharded index...")
 
@@ -212,18 +243,25 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public"):
     print(f"📊 Stats: {stats}")
 
     # ---- integrity validation (fail loudly, never ship a broken index) ----
-    assert len(compact_rows) == len(repos), "Tier-1 row count != corpus size"
+    assert len(compact_rows) == len(repos), "Tier-1 row count != published corpus size"
     assert all(len(r) == 15 for r in compact_rows), "Tier-1 rows must be 15 columns"
     assert all(r[3] >= 500 for r in compact_rows), "Tier-1 contains sub-500★ records"
     total_sharded = sum(len(v) for v in shards.values())
     assert total_sharded == len(repos), f"Tier-2 shards hold {total_sharded} != {len(repos)}"
+    # No non-AI record may reach the published index.
+    other_id = dom_enc.map.get(OTHER_DOMAIN)
+    assert other_id is None or sum(1 for r in compact_rows if r[6] == other_id) == 0, \
+        "non-AI 'Other / General' domain leaked into the catalog"
     print(f"✅ Integrity check passed: {len(compact_rows)} rows, "
-          f"{total_sharded} deep records, all >=500★, 15-col schema")
+          f"{total_sharded} deep records, all >=500★, 15-col schema, "
+          f"0 non-AI rows (excluded {len(excluded)})")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="AI ToolScour two-tier shard builder")
     parser.add_argument("--input", default="web/public/repos.json")
     parser.add_argument("--out", default="web/public")
+    parser.add_argument("--keep-non-ai", action="store_true",
+                        help="publish non-AI repos under 'Other / General' instead of excluding them")
     args = parser.parse_args()
-    build_tiered_dataset(args.input, args.out)
+    build_tiered_dataset(args.input, args.out, include_non_ai=args.keep_non_ai)

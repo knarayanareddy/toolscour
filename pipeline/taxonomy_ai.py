@@ -304,6 +304,182 @@ TAXONOMY_RULES = {
 }
 
 # ---------------------------------------------------------------------------
+# AI RELEVANCE GATE  (fixes the "fallback bucket" pollution)
+# ---------------------------------------------------------------------------
+# Before this gate, any repo whose taxonomy score was 0 — including
+# `torvalds/linux`, `react/react`, `public-apis/public-apis` — was silently
+# bucketed into "Foundation Models & Weights", because that was the default
+# value of the classifier. 42% of the corpus (6,335 of 15,009) ended up there.
+#
+# Relevance is decided by an explicit AI-signal gate over name / description /
+# topics, then the domain classifier only runs on repos that pass it:
+#   - strong signal  -> AI relevant on its own (unambiguous AI vocabulary)
+#   - weak signal    -> AI relevant only with a second supporting signal
+#   - no signals     -> domain "Other / General", excluded from the catalog
+#
+# Matching is word-boundary based on a normalised token stream (hyphens,
+# underscores and punctuation collapsed to spaces), so `topic:large-language-model`
+# also matches the phrase "large language model", while `rag` no longer matches
+# "storage" and `ml` no longer matches "html".
+AI_STRONG_SIGNALS = {
+    # umbrella terms
+    "artificial intelligence", "machine learning", "deep learning",
+    "neural network", "neural networks", "genai", "generative ai",
+    # language models
+    "llm", "llms", "large language model", "large language models",
+    "language model", "language models", "foundation model", "foundation models",
+    "gpt", "chatgpt", "openai", "anthropic", "claude", "gemini", "llama",
+    "mistral", "qwen", "deepseek", "phi", "grok", "copilot",
+    # model internals / artifacts
+    "transformer", "transformers", "diffusion", "stable diffusion", "sdxl",
+    "embedding", "embeddings", "attention mechanism", "mixture of experts",
+    "model weights", "weights", "fine tuning", "finetune", "finetuning",
+    "lora", "qlora", "peft", "rlhf", "instruction tuning", "pretraining",
+    "pre training", "distillation", "quantization", "quantized", "gguf",
+    # agents & orchestration
+    "ai agent", "ai agents", "agentic", "multi agent", "agent framework",
+    "mcp", "model context protocol", "function calling", "tool use",
+    "autonomous agent", "agent orchestration", "langchain", "langgraph",
+    "llamaindex", "crewai", "autogen", "swarm",
+    # retrieval
+    "rag", "retrieval augmented generation", "vector database", "vector store",
+    "semantic search", "similarity search", "vector search", "knowledge base",
+    "qdrant", "milvus", "chroma", "pinecone", "weaviate", "pgvector", "faiss",
+    # inference / serving
+    "inference", "model serving", "model server", "llm inference",
+    "ollama", "vllm", "llama cpp", "tensorrt", "onnx", "openvino", "triton inference",
+    # training stacks
+    "pytorch", "tensorflow", "jax", "keras", "huggingface", "hugging face",
+    "scikit learn", "sklearn", "xgboost", "lightgbm", "cuda", "deepspeed",
+    "mlx", "coreml", "core ml", "tensor parallel", "flash attention",
+    "reinforcement learning", "reward model", "alignment training",
+    # modalities
+    "nlp", "natural language processing", "computer vision", "multimodal",
+    "vision language", "vlm", "vla", "text to image", "text to speech",
+    "text to video", "image generation", "speech recognition", "whisper",
+    "voice cloning", "music generation", "diffusion model", "audio model",
+    # embodied / edge
+    "robotics", "robot learning", "embodied ai", "world model", "sim2real",
+    "slam", "mujoco", "isaac sim", "tinyml", "tflite", "ncnn", "executorch",
+    "edge ai", "on device inference", "on device ml", "mobile ml", "embedded ml",
+    # ops / tooling
+    # named platforms / UIs (people describe extensions as "tools for X")
+    "comfyui", "automatic1111", "stable diffusion webui", "invokeai",
+    "fooocus", "sillytavern", "open webui", "openwebui", "librechat",
+    "flowise", "langflow", "ragflow", "anythingllm", "gpt4all",
+    "lm studio", "text generation webui", "oobabooga", "jan ai",
+    # speech / vision recognition pipelines
+    "speech to text", "voice to text", "transcription", "asr", "ocr",
+    "optical character recognition", "diarization", "image captioning",
+    "object detection", "face recognition", "pose estimation",
+    "mlops", "llmops", "llm observability", "evals", "prompt engineering",
+    "prompt management", "guardrails", "red teaming", "experiment tracking",
+    "code completion", "code generation", "coding agent", "agent skills",
+    "claude skills", "skill pack", "agent skill",
+    # datasets
+    "synthetic data", "training data", "rl environment",
+}
+
+AI_WEAK_SIGNALS = {
+    "ai", "ml", "model", "models", "dataset", "datasets", "benchmark",
+    "benchmarks", "training", "train", "prompt", "prompts", "token",
+    "tokens", "tokenizer", "chat", "chatbot", "vision", "speech", "audio",
+    "voice", "image", "images", "video", "reasoning", "generative",
+    "gpu", "npu", "tpu", "tensor", "tensors", "neural", "classifier",
+    "detection", "segmentation", "recommendation", "clustering",
+    "language model", "evaluation", "leaderboard", "hallucination",
+    "context window", "sampling", "attention", "checkpoint", "checkpoints",
+    # "agents"/"skills" are deliberately weak: a lone mention may be a
+    # monitoring agent or a React skills site, but ".agents directory" +
+    # "skills" is the 2025-2026 agent-skills convention.
+    "agent", "agents", "skill", "skills", "subagent", "subagents",
+}
+
+# Topic slugs are curated by repo owners and are highly precise, so a match
+# on an AI topic alone is decisive.
+AI_TOPIC_SLUGS = {
+    "llm", "llms", "large-language-models", "language-model", "gpt",
+    "chatgpt", "generative-ai", "genai", "artificial-intelligence", "ai",
+    "machine-learning", "deep-learning", "neural-network", "transformer",
+    "transformers", "pytorch", "tensorflow", "jax", "keras", "scikit-learn",
+    "huggingface", "diffusion", "stable-diffusion", "text-to-image",
+    "text-to-speech", "text-to-video", "computer-vision", "nlp",
+    "natural-language-processing", "embeddings", "vector-database",
+    "vector-search", "semantic-search", "rag", "retrieval-augmented-generation",
+    # bare "agent"/"agents" are intentionally NOT decisive topic slugs:
+    # monitoring/telemetry agents use them too. They stay weak signals.
+    "ai-agents", "agentic", "ai-agent", "multi-agent", "agentic-ai",
+    "llm-agents", "mcp", "model-context-protocol", "function-calling",
+    "fine-tuning", "lora", "qlora", "peft", "rlhf", "quantization", "gguf",
+    "inference", "llm-inference", "model-serving", "ollama", "vllm",
+    "llama-cpp", "tensorrt", "onnx", "mlops", "llmops", "llm-observability",
+    "evals", "evaluation", "prompt-engineering", "guardrails",
+    "reinforcement-learning", "robotics", "embodied-ai", "world-model",
+    "slam", "tinyml", "edge-ai", "on-device", "speech-recognition", "whisper",
+    "multimodal", "vision-language", "code-generation", "coding-agent",
+    "code-completion", "copilot", "agent-skills", "claude-skills",
+    "skill-pack", "synthetic-data", "deepseek", "qwen", "llama", "mistral",
+    "mixture-of-experts", "moe", "open-weights", "model-weights",
+    "model-compression", "distributed-training", "pretraining",
+    "self-hosted-ai", "ai-tools", "ai-tool", "gpt-4", "chatbot", "openai",
+    "anthropic", "claude", "gemini", "langchain", "langgraph", "crewai",
+    "autogen", "dify", "n8n", "comfyui", "stable-diffusion-webui",
+}
+
+# Generic software topics that say nothing about AI. Used only to break ties
+# on weak-only evidence (e.g. a repo tagged "cli" + "prompt" is a shell prompt).
+_SIGNAL_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
+def normalize_signal_text(*parts: Any) -> str:
+    """Lowercase, collapse punctuation/hyphens/underscores to single spaces."""
+    joined = " ".join(p for p in parts if isinstance(p, str))
+    return " ".join(_SIGNAL_TOKEN_RE.findall(joined.lower()))
+
+
+def _phrase_pattern(phrase: str) -> re.Pattern:
+    # Word-boundary match on the normalised stream; phrases are already
+    # normalised, so "llama.cpp" -> "llama cpp" and "large-language-model" ->
+    # "large language model".
+    norm = " ".join(normalize_signal_text(phrase).split())
+    return re.compile(rf"(?<![a-z0-9]){re.escape(norm)}(?![a-z0-9])")
+
+
+_STRONG_PATTERNS = [(_phrase_pattern(p), p) for p in AI_STRONG_SIGNALS]
+_WEAK_PATTERNS = [(_phrase_pattern(p), p) for p in AI_WEAK_SIGNALS]
+
+
+def score_ai_relevance(repo_name: str, description: str, topics: List[str],
+                       language: Optional[str] = None,
+                       readme_snippet: str = "") -> Dict[str, Any]:
+    """
+    Decides whether a repo is genuinely an AI project.
+
+    Returns {"ai_relevant": bool, "score": int, "signals": [str, ...]}.
+
+    Strong signal (AI vocabulary or an AI topic slug) -> relevant.
+    Weak-only evidence needs two distinct weak signals -> relevant.
+    Nothing -> not relevant (caller buckets to "Other / General").
+    """
+    text = normalize_signal_text(repo_name, description, readme_snippet,
+                                 " ".join(topics or []), language or "")
+    topic_slugs = {t.lower().strip() for t in (topics or []) if isinstance(t, str)}
+
+    strong_hits = [label for pat, label in _STRONG_PATTERNS if pat.search(text)]
+    topic_hits = sorted(topic_slugs & AI_TOPIC_SLUGS)
+    weak_hits = [label for pat, label in _WEAK_PATTERNS if pat.search(text)]
+
+    # De-duplicate: a phrase counted as strong should not also count as weak.
+    weak_hits = [w for w in weak_hits if w not in set(strong_hits)]
+
+    score = 3 * len(strong_hits) + 3 * len(topic_hits) + len(weak_hits)
+    ai_relevant = bool(strong_hits or topic_hits or len(weak_hits) >= 2)
+
+    signals = list(dict.fromkeys(strong_hits + topic_hits + weak_hits))[:8]
+    return {"ai_relevant": ai_relevant, "score": score, "signals": signals}
+
+
+# ---------------------------------------------------------------------------
 # HARDWARE ACCELERATOR PRIMITIVES
 # ---------------------------------------------------------------------------
 ACCELERATOR_RULES = {
@@ -643,26 +819,56 @@ def is_skill_pack(repo_name: str, description: str, topics: List[str]) -> bool:
     return False
 
 
+OTHER_DOMAIN = "Other / General"
+OTHER_SUBSYSTEM = "Unclassified"
+
+
 def classify_domain_and_subsystem(repo_name: str, description: str, topics: List[str],
-                                  language: Optional[str]) -> tuple:
+                                  language: Optional[str],
+                                  ai_relevant: Optional[bool] = None) -> tuple:
     """
     Deterministically computes Primary AI Domain + Subsystem using
     multi-factor weighted heuristic scoring (topic hits weighted 3x).
-    """
-    text_corpus = f"{repo_name} {description} {' '.join(topics)} {language or ''}".lower()
-    topic_set = set(t.lower() for t in topics)
 
-    best_domain = "Foundation Models & Weights"  # fallback bucket for pure AI repos
+    Matching runs on a normalised, word-boundary stream so hyphenated topic
+    slugs ("large-language-model") also match free text ("large language
+    model"), and short slugs no longer match inside other words ("rag" in
+    "storage", "ml" in "html").
+
+    If `ai_relevant` is False the repo is explicitly NOT an AI project and
+    lands in "Other / General" / "Unclassified" — never in the Foundation
+    fallback. If `ai_relevant` is None the gate is evaluated here.
+    """
+    if ai_relevant is None:
+        ai_relevant = score_ai_relevance(repo_name, description, topics, language)["ai_relevant"]
+    if not ai_relevant:
+        return OTHER_DOMAIN, OTHER_SUBSYSTEM
+
+    text_norm = normalize_signal_text(repo_name, description, " ".join(topics), language or "")
+    topic_set = {" ".join(normalize_signal_text(t).split()) for t in topics if isinstance(t, str)}
+
+    best_domain = "Foundation Models & Weights"  # fallback for AI repos with no domain signal
     best_domain_score = 0
+    fallback_domain = "Foundation Models & Weights"
 
     for domain_name, domain_data in TAXONOMY_RULES.items():
         score = 0
         for kw in domain_data["keywords"]:
-            if kw in topic_set:
+            kw_norm = " ".join(normalize_signal_text(kw).split())
+            if not kw_norm:
+                continue
+            if kw_norm in topic_set:
                 score += 3
-            elif kw in text_corpus:
+            elif _phrase_pattern(kw_norm).search(text_norm):
                 score += 1
-        if score > best_domain_score:
+        # Prefer a specific domain over the Foundation catch-all on ties:
+        # `langchain` tagged llm+agents is an agent framework, not weights.
+        if score > best_domain_score or (
+            score == best_domain_score
+            and best_domain == fallback_domain
+            and domain_name != fallback_domain
+            and score > 0
+        ):
             best_domain_score = score
             best_domain = domain_name
 
@@ -673,9 +879,12 @@ def classify_domain_and_subsystem(repo_name: str, description: str, topics: List
         for sub_name, sub_keywords in TAXONOMY_RULES[best_domain]["subsystems"].items():
             sub_score = 0
             for skw in sub_keywords:
-                if skw in topic_set:
+                skw_norm = " ".join(normalize_signal_text(skw).split())
+                if not skw_norm:
+                    continue
+                if skw_norm in topic_set:
                     sub_score += 4
-                elif skw in text_corpus:
+                elif _phrase_pattern(skw_norm).search(text_norm):
                     sub_score += 1
             if sub_score > best_sub_score:
                 best_sub_score = sub_score
@@ -816,7 +1025,13 @@ def enrich_repository_record(raw_repo: Dict[str, Any]) -> Dict[str, Any]:
     license_str = license_name or "Unknown"
 
     artifact = classify_artifact(name, description, topics)
-    domain, subsystem = classify_domain_and_subsystem(name, description, topics, language)
+
+    # AI relevance gate (see AI_STRONG_SIGNALS): non-AI repos are bucketed to
+    # "Other / General" and excluded from the published catalog by the sharder.
+    relevance = (raw_repo.get("ai_relevance")
+                 or score_ai_relevance(name, description, topics, language, readme_snippet))
+    domain, subsystem = classify_domain_and_subsystem(
+        name, description, topics, language, ai_relevant=relevance["ai_relevant"])
 
     corpus = f"{name} {description} {readme_snippet} {' '.join(topics)} {language}".lower()
 
@@ -852,6 +1067,8 @@ def enrich_repository_record(raw_repo: Dict[str, Any]) -> Dict[str, Any]:
         "artifact": artifact,
         "domain": domain,
         "subsystem": subsystem,
+        "ai_relevant": bool(relevance["ai_relevant"]),
+        "ai_signals": relevance["signals"],
         "accelerators": accelerators,
         "quantization": quantization,
         "weights_available": bool(re.search(r"\b(weights|gguf|checkpoint|hf\b|huggingface|safetensors)\b", corpus)),
