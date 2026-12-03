@@ -41,6 +41,10 @@ jobs:
           python3 pipeline/harvest_ai_tools.py --pages 5 --parallel 4 --no-legacy-windows
           python3 pipeline/shard_builder.py
           python3 pipeline/generate_stacks.py
+          # Curated-list provenance (cheap: 17 READMEs, no per-repo lookups).
+          # Discovery (--mode discovery) is a deliberate periodic run: it
+          # resolves ~3k link targets and belongs off the daily path.
+          python3 pipeline/curated_lists.py --mode index
 
       - name: Validate Packed Index (integrity + gzip budget)
         run: |

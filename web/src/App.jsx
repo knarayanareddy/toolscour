@@ -6,7 +6,7 @@ import {
   Boxes, Server, Lock, Flame, Compass, Network, HelpCircle,
   Zap, GitCompare, Play, BookOpen, Lightbulb, Share2, Loader2,
   ChevronDown, SlidersHorizontal, Sliders, Gauge, Package,
-  Dice5, FilterX, Wand2
+  Dice5, FilterX, Wand2, BookMarked
 } from 'lucide-react';
 import Graph3DExplorer from './Graph3DExplorer.jsx';
 import AIStackArchitect from './AIStackArchitect.jsx';
@@ -38,6 +38,26 @@ export default function App() {
   // In-memory cache for lazy-fetched Tier 2 shards
   const [detailShards, setDetailShards] = useState({});
   const [loadingShard, setLoadingShard] = useState(false);
+
+  // Curated-list provenance: which AI "awesome" lists feature each tool.
+  // ~26 KB, fetched once; keyed by repo id so it joins onto Tier 1 rows.
+  const [curatedLists, setCuratedLists] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('./data/curated-lists.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setCuratedLists(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  // Resolve list names for a repo id: ["awesome-mcp-servers", ...]
+  const curatedFor = useCallback((repoId) => {
+    if (!curatedLists || repoId === null || repoId === undefined) return [];
+    const idxs = curatedLists.memberships?.[String(repoId)] || [];
+    return idxs.map((i) => curatedLists.lists?.[i]?.name).filter(Boolean);
+  }, [curatedLists]);
 
   // Progressive Rendering / Virtual Pagination
   const [visibleCount, setVisibleCount] = useState(36);
@@ -957,6 +977,19 @@ export default function App() {
                       Weights Available
                     </span>
                   )}
+                  {(() => {
+                    const lists = curatedFor(activeRepoDetails.id);
+                    if (!lists.length) return null;
+                    return (
+                      <span
+                        className="text-[10px] px-2 py-0.5 rounded-full bg-paper-200/60 text-stone-700 border border-paper-400/70 font-medium inline-flex items-center gap-1"
+                        title={`Featured in curated lists: ${lists.join(', ')}`}
+                      >
+                        <BookMarked className="w-3 h-3" />
+                        Featured in {lists.length} list{lists.length > 1 ? 's' : ''}
+                      </span>
+                    );
+                  })()}
                   {activeRepoDetails.isSkill && (
                     <span
                       className="text-[10px] px-2 py-0.5 rounded-full bg-star-500/15 text-star-500 border border-star-500/40 font-mono font-semibold tracking-wide"
