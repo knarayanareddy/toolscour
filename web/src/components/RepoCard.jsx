@@ -24,6 +24,14 @@ export default function RepoCard({ repo, onOpen, curatedLists = [] }) {
             </h3>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {curation?.curated && (
+              <span
+                className="text-[8px] font-mono font-bold tracking-[0.12em] px-1.5 py-0.5 rounded-sm border-[1.5px] border-ion-500/50 text-ion-400 bg-ion-500/10"
+                title={`${curation.title} — curated tier: two or more independent lists`}
+              >
+                CURATED&middot;{curation.count}
+              </span>
+            )}
             {repo.isSkill && (
               <span
                 className="-rotate-3 text-[8px] font-mono font-bold tracking-[0.14em] px-1.5 py-0.5 rounded-sm border-[1.5px] border-star-600/60 text-star-700 bg-star-500/10"

@@ -496,7 +496,7 @@ relevance gate, the 500★ floor and the staleness policy are unchanged.
 | Pipeline unit tests | Shipped | 42 tests in `pipeline/tests` |
 | Split `App.jsx` + error boundaries | Shipped | PR #76 — 1,348 → 869 lines, `components/` |
 | Daily star snapshots | Shipped | PR #77 — `pipeline/star_snapshots.py`, rolling 180 days |
-| Option D (soft star floor) | Resolved as a **labelled tier** | PR #78 — badge only, floor untouched |
+| Option D (soft star floor) | Resolved as a **labelled tier** | PR #77 — badge only, floor untouched |
 
 ### Star history (§6 item 5)
 
@@ -520,7 +520,8 @@ lists link to it. That is a recall idea dressed as a quality rule — a list lin
 is a maintainer's opinion, and two opinions do not make a project maintained.
 It also contradicted the standing constraint that the star floor is not lowered.
 
-So the useful half was kept and the risky half dropped:
+So the useful half was kept and the risky half dropped (shipped with the star
+snapshot work in PR #77):
 
 - **The label is real.** Two or more independent lists now earn a `CURATED·N`
   badge on the catalog card and `Curated ×N` in the inspector, with the list
