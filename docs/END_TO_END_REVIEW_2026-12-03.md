@@ -480,3 +480,35 @@ not a refresh.
 - Published catalog 11,417 → **11,607**; corpus 18,613 → 18,883.
 - Tier-1 800.3 KB gzip (44.5% of budget) — unchanged schema.
 - Index ids resolve only to published rows (1,074/1,074).
+
+---
+
+## 8. Follow-up status
+
+The five follow-ups in §6 and the deferred items from the later reviews are now
+closed or explicitly resolved. Nothing below lowers a quality gate: the AI
+relevance gate, the 500★ floor and the staleness policy are unchanged.
+
+| Item | Status | Where |
+|---|---|---|
+| Taxonomy fallback re-classification | Shipped | PR #66 |
+| `--prune-stale` policy | Shipped | stale policy in `shard_builder` |
+| Pipeline unit tests | Shipped | 42 tests in `pipeline/tests` |
+| Split `App.jsx` + error boundaries | Shipped | PR #76 — 1,348 → 869 lines, `components/` |
+| Daily star snapshots | Shipped | PR #77 — `pipeline/star_snapshots.py`, rolling 180 days |
+| Option D (soft star floor) | Resolved as a **labelled tier** | PR #78 — badge only, floor untouched |
+
+### Star history (§6 item 5)
+
+`pipeline/star_snapshots.py` records one entry per UTC day and keeps a rolling
+180-day window, so the file stays bounded (~160 KB at steady state) instead of
+growing forever in Git. Every array is aligned to `days`, so a sparkline can
+read index *i* as "the same day" across totals, sectors and per-repo series.
+
+It runs in the deploy workflow after the harvest (main only), commits itself
+back with `[skip ci]` so it cannot loop, and ships in the same deploy — the data
+is in `dist/` the moment it is written. Re-recording a day replaces it, so a
+re-run or a manual `--date` never appends a duplicate column.
+
+Nothing consumes it yet: the point is that the history exists when a sparkline
+is finally built, rather than starting from zero that day.

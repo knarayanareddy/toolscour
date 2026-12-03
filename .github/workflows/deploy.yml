@@ -66,6 +66,28 @@ jobs:
           print('Index validation passed.')
           "
 
+      # The catalog is re-harvested every night, so yesterday's star counts only
+      # survive if something writes them down. Recorded on main only (the cron
+      # path), committed back with [skip ci] so it cannot loop, and published
+      # with the same deploy — the file is in dist the moment it is written.
+      - name: Record daily star snapshot
+        if: github.ref == 'refs/heads/main'
+        run: |
+          python3 pipeline/star_snapshots.py
+          if git diff --quiet -- web/public/data/star-history.json; then
+            echo "snapshot unchanged; nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/public/data/star-history.json
+          git commit -m "chore: star snapshot $(date -u +%F) [skip ci]"
+          git push || {
+            echo "::warning::snapshot commit could not be pushed; it is still in this deploy"
+            git fetch origin main && git rebase origin/main || true
+            git push || echo "::warning::push retry failed — next run will record again"
+          }
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
