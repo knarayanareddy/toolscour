@@ -8,6 +8,7 @@ import {
   Gauge, Filter
 } from 'lucide-react';
 import Stack3DVisualizer from './Stack3DVisualizer.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { scoreStack, scorePair, gradeOf, intentForSlot, BANDS } from './compatEngine.js';
 
 const AI_DOMAINS = {
@@ -539,11 +540,13 @@ export default function AIStackArchitect({ repos, onSelectRepo }) {
               </span>
             </div>
 
-            <Stack3DVisualizer
-              stackItems={customPoolAnalysis.items}
-              analysis={customPoolAnalysis}
-              onSelectRepo={onSelectRepo}
-            />
+            <ErrorBoundary label="3D stack constellation">
+              <Stack3DVisualizer
+                stackItems={customPoolAnalysis.items}
+                analysis={customPoolAnalysis}
+                onSelectRepo={onSelectRepo}
+              />
+            </ErrorBoundary>
           </div>
         )}
 
