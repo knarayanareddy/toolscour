@@ -53,7 +53,9 @@ jobs:
           packed = json.load(open('web/public/catalog-packed.json'))
           rows = packed['rows']
           assert rows, 'catalog-packed.json has no rows'
-          assert all(len(r) == 15 for r in rows), 'Tier-1 rows must be 15 columns'
+          assert all(len(r) == 18 for r in rows), 'Tier-1 rows must be 18 columns (role/tier/compat columns)'
+          assert packed.get('roles'), 'Tier-1 has no role dictionary'
+          assert packed.get('license_tiers'), 'Tier-1 has no licence-tier dictionary'
           assert all(r[3] >= 500 for r in rows), 'sub-500 star record in Tier-1'
           raw = open('web/public/catalog-packed.json','rb').read()
           gz = len(gzip.compress(raw, compresslevel=9)) / 1024
@@ -70,6 +72,9 @@ jobs:
           node-version: 22
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
+
+      - name: Compatibility Engine Tests (prescriptive model + acceptance)
+        run: node --test "web/tests/*.test.mjs"
 
       - name: Install Frontend Dependencies
         working-directory: web

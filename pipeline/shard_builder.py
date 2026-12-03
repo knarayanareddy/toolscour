@@ -13,7 +13,12 @@ Compresses the harvested corpus so static hosting never slows down:
 
     Row format:
       [id, name, owner, stars, forks, lang_id, dom_id, sub_id,
-       license, acc_ids[], quant_ids[], primitives[], hook_summary]
+       license, acc_ids[], quant_ids[], primitives[], hook_summary,
+       pushed_day, is_skill, role_id, lic_tier_id, compat[]]
+
+    `role_id` is the architectural role (pipeline/compat_roles.py) and
+    `compat[]` the interop surfaces — the two inputs the stack compatibility
+    engine needs and previously could not see.
 
   Tier 2 — data/details/{domain-slug}.json
     10 deep-intelligence domain shards, lazy-loaded only when a tool is
@@ -33,6 +38,7 @@ from typing import Any, Dict, List, Optional
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from taxonomy_ai import score_ai_relevance, OTHER_DOMAIN, LANDMARK_INTEL
+from compat_roles import classify
 
 
 def slugify(text: str) -> str:
@@ -148,6 +154,8 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
     print(f"📦 Packing {len(repos)} AI tools into two-tier sharded index...")
 
     lang_enc = DictEncoder()
+    role_enc = DictEncoder()
+    tier_enc = DictEncoder()
     dom_enc = DictEncoder()
     sub_enc = DictEncoder()
     acc_enc = DictEncoder()
@@ -175,6 +183,9 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
         sub_id = sub_enc.id(r.get("subsystem"))
         acc_ids = [acc_enc.id(a) for a in (r.get("accelerators") or [])]
         quant_ids = [quant_enc.id(q) for q in (r.get("quantization") or [])]
+        role_id = role_enc.id(classify(r))
+        lic_tier = (r.get("license_intel") or {}).get("tier") or "Unknown / Unspecified"
+        tier_id = tier_enc.id(lic_tier)
 
         hook = (r.get("beginner_intel") or {}).get("what_it_does") or r.get("description") or ""
         hook = hook[:88]
@@ -195,6 +206,9 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
             hook,
             r.get("pushed_day", -1),
             r.get("is_skill", 0),
+            role_id,
+            tier_id,
+            r.get("compatibility") or [],
         ])
 
         # ---- Tier 2 deep record ----
@@ -242,6 +256,8 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
         "languages": lang_enc.inverted(),
         "accelerators": acc_enc.inverted(),
         "quantization": quant_enc.inverted(),
+        "roles": role_enc.inverted(),
+        "license_tiers": tier_enc.inverted(),
         "rows": compact_rows,
     }
 
@@ -297,7 +313,7 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
 
     # ---- integrity validation (fail loudly, never ship a broken index) ----
     assert len(compact_rows) == len(repos), "Tier-1 row count != published corpus size"
-    assert all(len(r) == 15 for r in compact_rows), "Tier-1 rows must be 15 columns"
+    assert all(len(r) == 18 for r in compact_rows), "Tier-1 rows must be 18 columns"
     assert all(r[3] >= 500 for r in compact_rows), "Tier-1 contains sub-500★ records"
     total_sharded = sum(len(v) for v in shards.values())
     assert total_sharded == len(repos), f"Tier-2 shards hold {total_sharded} != {len(repos)}"
@@ -309,7 +325,7 @@ def build_tiered_dataset(input_file: str, base_dir: str = "web/public",
     assert all(stale_eviction_reason(r) is None for r in repos), \
         "stale repo survived pruning"
     print(f"✅ Integrity check passed: {len(compact_rows)} rows, "
-          f"{total_sharded} deep records, all >=500★, 15-col schema, "
+          f"{total_sharded} deep records, all >=500★, 18-col schema, "
           f"0 non-AI rows (excluded {len(excluded)})")
 
 

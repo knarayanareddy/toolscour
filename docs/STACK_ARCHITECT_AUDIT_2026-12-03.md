@@ -3,12 +3,13 @@
 Scope: does the compatibility engine do what the product claims, on all 11,607
 published entries and on the six blueprints it ships?
 
-Everything below is reproducible offline:
+> **Superseded (same day):** the metric described here was replaced by the
+> prescriptive engine in `docs/STACK_ARCHITECT_MODEL_2026-12-03.md` (PR #71).
+> These findings are the record of *why* it was replaced, and the numbers are
+> preserved as historical evidence.
 
-```bash
-python3 pipeline/audit_stack_scoring.py           # full report
-python3 pipeline/audit_stack_scoring.py --strict  # exit 1 when an invariant breaks
-```
+Everything below was reproducible offline with the harness that this change
+retired (`pipeline/audit_stack_scoring.py`, since deleted).
 
 The harness ports `pair_score()` 1:1 from `web/src/AIStackArchitect.jsx` and
 fails if the JSX constants drift away from the port, so the numbers describe the
