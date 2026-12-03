@@ -31,6 +31,9 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Run Pipeline Tests (taxonomy AI gate + fallback)
+        run: python3 -m unittest discover -s pipeline/tests -v
+
       - name: Harvest AI Tools (GitHub GraphQL + HF Hub) & Pack Tiered Shards
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

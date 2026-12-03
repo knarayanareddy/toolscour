@@ -225,3 +225,59 @@ Post-ingest verification:
    boundary around the 3D canvases.
 5. Trend snapshots (daily star counts) to power sparklines — the cron
    already runs daily; record snapshots now, visualize later.
+
+---
+
+## 7. Follow-up shipped: taxonomy fallback fix (PR #66)
+
+Section 3 finding #4 (non-AI pollution) is now fixed rather than deferred.
+
+**Root cause.** `classify_domain_and_subsystem()` initialised
+`best_domain = "Foundation Models & Weights"` and only replaced it when a
+domain scored **> 0**. Every repo with a zero score — `linux`, `react`,
+`public-apis`, `free-programming-books`, tutorial lists — was therefore
+*labelled* Foundation Models. 42% of the corpus (6,335 / 15,009) sat in that
+bucket. The vocabulary also assumed hyphenated topic slugs, so the
+description "An Open Source Machine Learning Framework" matched nothing and
+even `tensorflow/tensorflow` scored zero.
+
+**Fix.**
+1. **AI relevance gate** (`score_ai_relevance`): word-boundary matching over a
+   normalised token stream, with strong signals (decisive AI vocabulary),
+   AI topic slugs (curated, decisive), and weak signals that need a second
+   support (so a shell *prompt* or a monitoring *agent* is not "AI").
+2. **Explicit fallback:** non-AI repos return `("Other / General",
+   "Unclassified")` — never the Foundation bucket — and
+   `shard_builder.py` excludes them from the published index
+   (`--keep-non-ai` restores the old behaviour). The raw corpus keeps them,
+   so the exclusion is auditable and re-harvests stay idempotent.
+3. **Matching precision:** keywords now match whole phrases, so `rag` no
+   longer matches "sto**rag**e", `ml` no longer matches "ht**ml**", and
+   `ide` no longer matches "gu**ide**" — that last one alone had mislabelled
+   ~586 non-IDE repos as IDE Intelligence.
+4. **Specificity tie-break:** on equal scores a specific domain beats the
+   Foundation catch-all (`langchain` with llm+agents is Agentic, not weights).
+
+**Result.**
+
+| Metric | Before | After |
+|---|---|---|
+| Published catalog | 15,009 | **11,408** |
+| Non-AI in Foundation | 6,335 | **0** |
+| Foundation share | 58.5% | **38.8%** of harvested / 51.1% of published |
+| Correctly excluded non-AI | — | 3,601 (24.0%) |
+| Tier-1 gzip | 997.8 KB | **770.6 KB** (42.8% of budget) |
+| IDE-Intelligence domain | 866 | **280** (586 were "gu-**ide**" false positives) |
+| Pipeline tests | 0 | **11** (`pipeline/tests/`, run in CI) |
+
+Spot-checks: `linux`, `react`, `vue`, `build-your-own-x`, `public-apis`,
+`freeCodeCamp`, `awesome` → excluded. `tensorflow`, `vllm`, `ollama`,
+`langchain`, `autogpt`, `mlx`, `whisper`, `comfyui`, `claude-code`,
+`mcp servers`, `browser-use` → retained under their correct domains.
+
+**Deliberately preserved:** the bare star windows still exist for
+methodology continuity (CI uses `--no-legacy-windows`), and Foundation
+remains the catch-all for *AI* repos with no domain-specific signal — that
+is 5,827 records, still the largest bucket. Splitting it (e.g. "AI
+frameworks & libraries") would change the locked 10-domain design and is
+left as a product decision, not a silent data edit.
