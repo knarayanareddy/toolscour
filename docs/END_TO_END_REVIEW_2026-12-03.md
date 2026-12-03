@@ -512,3 +512,27 @@ re-run or a manual `--date` never appends a duplicate column.
 
 Nothing consumes it yet: the point is that the history exists when a sparkline
 is finally built, rather than starting from zero that day.
+
+### Option D — resolved as a labelled tier
+
+The proposal was a *soft floor*: admit a tool at ≥50★ if two or more curated
+lists link to it. That is a recall idea dressed as a quality rule — a list link
+is a maintainer's opinion, and two opinions do not make a project maintained.
+It also contradicted the standing constraint that the star floor is not lowered.
+
+So the useful half was kept and the risky half dropped:
+
+- **The label is real.** Two or more independent lists now earn a `CURATED·N`
+  badge on the catalog card and `Curated ×N` in the inspector, with the list
+  names in the tooltip. The threshold lives in `web/src/lib/curation.js` so
+  every surface agrees.
+- **The floor did not move.** 500★, the AI-relevance gate and the staleness
+  policy still decide entry, and a test asserts it: no sub-500★ row in the
+  published index, `MIN_STARS = 500` unchanged.
+- **No new data path.** The badge is computed from the provenance file the
+  catalog already ships (`curated-lists.json`), so there is nothing to
+  regenerate nightly and nothing that can drift out of sync.
+
+A tool below the floor that appears in three lists is still not published — it
+is simply not invisible either: it shows up in the discovery report, where a
+human decides whether the floor is the right instrument for that case.

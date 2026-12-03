@@ -155,6 +155,20 @@ def record(
     return history
 
 
+def is_unchanged(old: Dict[str, Any], new: Dict[str, Any]) -> bool:
+    """True when a re-record would write the same data.
+
+    `generated_at` is excluded on purpose: it moves on every run, so comparing
+    it would make the daily commit step fire on every push to main even when
+    the numbers did not budge.
+    """
+    ignore = {"generated_at"}
+    return (
+        {k: v for k, v in old.items() if k not in ignore}
+        == {k: v for k, v in new.items() if k not in ignore}
+    )
+
+
 def coverage(history: Dict[str, Any]) -> str:
     days = history.get("days") or []
     if not days:
@@ -183,13 +197,18 @@ def main() -> None:
         with open(args.out, "r", encoding="utf-8") as f:
             history = json.load(f)
 
-    before = len(history.get("days") or [])
+    previous = json.loads(json.dumps(history)) if history else empty_history()
     history = record(history, packed, parsed.isoformat(), window=args.window, top_n=args.top)
+    before = len(previous.get("days") or [])
     after = len(history["days"])
 
     print(f"⭐ Star snapshot {parsed.isoformat()}: {len(packed['rows'])} tools, "
           f"{history['totals']['stars'][-1]:,} stars")
     print(f"   history: {before} → {after} day(s) · {coverage(history)}")
+
+    if before and is_unchanged(previous, history):
+        print("   unchanged since the last run — nothing written")
+        return
 
     if args.dry_run:
         print("   (dry run — nothing written)")

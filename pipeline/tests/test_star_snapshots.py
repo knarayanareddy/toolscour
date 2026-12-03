@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from star_snapshots import empty_history, record  # noqa: E402
+from star_snapshots import empty_history, is_unchanged, record  # noqa: E402
 
 
 def packed(rows, domains=None):
@@ -66,6 +66,17 @@ class TestStarSnapshots(unittest.TestCase):
         history = record(empty_history(), packed(rows), "2026-12-01", top_n=3)
         self.assertEqual(history["top_ids"], ["10", "9", "8"])
         self.assertEqual(sorted(history["top"]), ["10", "8", "9"])
+
+    def test_same_numbers_on_the_same_day_are_not_rewritten(self):
+        before = record(empty_history(), packed([row(1, 500)]), "2026-12-01")
+        again = record(before, packed([row(1, 500)]), "2026-12-01")
+        self.assertTrue(is_unchanged(before, again), "generated_at must not force a commit")
+
+        changed = record(before, packed([row(1, 900)]), "2026-12-01")
+        self.assertFalse(is_unchanged(before, changed))
+
+        next_day = record(before, packed([row(1, 500)]), "2026-12-02")
+        self.assertFalse(is_unchanged(before, next_day))
 
     def test_domain_totals_cover_every_sector(self):
         rows = [row(1, 500, dom=0), row(2, 250, dom=1)]
