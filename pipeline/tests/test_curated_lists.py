@@ -7,6 +7,7 @@ These are network-free: only the pure parsing/shaping helpers are covered, so
 the suite stays fast and CI-safe.
 """
 
+import json
 import os
 import sys
 import unittest
@@ -34,6 +35,62 @@ class TestMembershipCounting(unittest.TestCase):
 
     def test_order_is_preserved(self):
         self.assertEqual(membership_ids([{"id": 3}, {"id": 1}, {"id": 2}]), ["3", "1", "2"])
+
+
+class TestProvenanceIndex(unittest.TestCase):
+    """build_index end-to-end, with the network stubbed out.
+
+    The duplicate-membership bug lived in the loop, not in a helper: an alias and
+    the canonical name both resolved to the same record and the list index was
+    appended twice. This runs the real function over a fake README so the loop
+    itself is pinned.
+    """
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        corpus = [
+            {"id": 11, "owner": "vllm-project", "name": "vllm"},
+            # The alias target is the same record, reached through the alias map.
+            {"id": 12, "owner": "ggml-org", "name": "llama.cpp"},
+        ]
+        self.corpus_path = os.path.join(self.tmp, "repos.json")
+        with open(self.corpus_path, "w", encoding="utf-8") as f:
+            json.dump(corpus, f)
+        os.makedirs(os.path.join(self.tmp, "data"), exist_ok=True)
+        self.index_path = os.path.join(self.tmp, "data", "curated-lists.json")
+        with open(os.path.join(self.tmp, "data", "curated-aliases.json"), "w", encoding="utf-8") as f:
+            json.dump({"old-org/llama.cpp": "ggml-org/llama.cpp"}, f)
+        self.packed_path = os.path.join(self.tmp, "catalog-packed.json")
+        with open(self.packed_path, "w", encoding="utf-8") as f:
+            json.dump({"rows": [[11], [12]]}, f)
+
+    def test_a_list_is_recorded_once_per_repo(self):
+        from unittest.mock import patch
+        import curated_lists as cl
+
+        readme = (
+            "- [vLLM](https://github.com/vllm-project/vllm)\n"
+            "- [llama.cpp](https://github.com/ggml-org/llama.cpp)\n"
+            "- [llama.cpp (old)](https://github.com/old-org/llama.cpp)\n"
+        )
+        with patch.object(cl, "fetch_readme", return_value=readme):
+            doc = cl.build_index(["acme/awesome-ai"], "token", corpus_path=self.corpus_path,
+                                 index_path=self.index_path)
+        self.assertEqual(doc["memberships"]["12"], [0], "alias + canonical must count once")
+        self.assertEqual(doc["lists"][0]["in_catalog"], 2, "in_catalog counts records, not links")
+        for idxs in doc["memberships"].values():
+            self.assertEqual(len(idxs), len(set(idxs)))
+
+    def test_second_list_appends_a_second_index(self):
+        from unittest.mock import patch
+        import curated_lists as cl
+
+        readme = "- [vLLM](https://github.com/vllm-project/vllm)\n"
+        with patch.object(cl, "fetch_readme", return_value=readme):
+            doc = cl.build_index(["acme/one", "acme/two"], "token",
+                                 corpus_path=self.corpus_path, index_path=self.index_path)
+        self.assertEqual(doc["memberships"]["11"], [0, 1])
 
 
 class TestLinkExtraction(unittest.TestCase):
