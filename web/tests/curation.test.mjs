@@ -26,6 +26,14 @@ test('a tool in two lists is curated; one list is provenance, not a tier', () =>
   assert.equal(CURATED_TIER_MIN_LISTS, 2);
 });
 
+test('the same list twice is one list, not a promotion', () => {
+  // The provenance index shipped duplicate entries for a handful of repos; a
+  // one-list tool must not collect the two-list badge from a data glitch.
+  const twice = curationOf(['awesome-machine-learning', 'awesome-machine-learning']);
+  assert.equal(twice.count, 1);
+  assert.equal(twice.curated, false);
+});
+
 test('the tier title names every list that featured the tool', () => {
   const curation = curationOf(['awesome-mcp-servers', 'Awesome-LLM']);
   assert.match(curation.title, /awesome-mcp-servers/);

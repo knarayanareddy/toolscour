@@ -16,8 +16,24 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from curated_lists import (  # noqa: E402
     CURATED_LISTS,
     extract_repo_links,
+    membership_ids,
     node_to_raw,
 )
+
+
+class TestMembershipCounting(unittest.TestCase):
+    def test_same_repo_matched_twice_from_one_readme_counts_once(self):
+        # An alias and the canonical name both resolve to the same record; the
+        # list must still contribute one membership, not two.
+        matched = [{"id": 7}, {"id": 7}, {"id": 9}]
+        self.assertEqual(membership_ids(matched), ["7", "9"])
+
+    def test_unpublished_and_idless_records_are_skipped(self):
+        matched = [{"id": 1}, {"name": "no-id"}, {"id": 2}]
+        self.assertEqual(membership_ids(matched, published={"2"}), ["2"])
+
+    def test_order_is_preserved(self):
+        self.assertEqual(membership_ids([{"id": 3}, {"id": 1}, {"id": 2}]), ["3", "1", "2"])
 
 
 class TestLinkExtraction(unittest.TestCase):
