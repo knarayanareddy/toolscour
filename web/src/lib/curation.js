@@ -18,7 +18,9 @@ export const CURATED_TIER_MIN_LISTS = 2;
  * @returns {{count: number, curated: boolean, title: string}|null}
  */
 export function curationOf(lists) {
-  const names = Array.isArray(lists) ? lists.filter(Boolean) : [];
+  // Distinct names only: the provenance index has shipped the same list twice
+  // for a repo, which would otherwise promote a one-list tool to the tier.
+  const names = Array.isArray(lists) ? [...new Set(lists.filter(Boolean))] : [];
   if (names.length === 0) return null;
   return {
     count: names.length,

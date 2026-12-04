@@ -305,6 +305,30 @@ def _published_ids(catalog_path: str = "web/public/catalog-packed.json") -> Opti
         return None
 
 
+def membership_ids(matched: List[Dict[str, Any]], published: Optional[Set[str]] = None) -> List[str]:
+    """Ids a single list contributes, in order, without repeats.
+
+    Two link keys can resolve to the same catalog record (an alias plus the
+    canonical name), so the same repo can be "matched" twice from one README.
+    Counting it twice would make a tool look like it belongs to two lists and
+    hand it the curated badge on the strength of one list.
+    """
+    out: List[str] = []
+    seen: Set[str] = set()
+    for rec in matched:
+        rid = rec.get("id")
+        if rid is None:
+            continue
+        key_id = str(rid)
+        if key_id in seen:
+            continue
+        if published is not None and key_id not in published:
+            continue
+        seen.add(key_id)
+        out.append(key_id)
+    return out
+
+
 def build_index(lists: List[str], token: str, corpus_path: str = DEFAULT_CORPUS,
                 index_path: str = DEFAULT_INDEX) -> Dict[str, Any]:
     corpus = json.load(open(corpus_path, encoding="utf-8"))
@@ -348,14 +372,14 @@ def build_index(lists: List[str], token: str, corpus_path: str = DEFAULT_CORPUS,
             "owner": slug.split("/")[0],
             "url": f"https://github.com/{slug}",
             "entries": len(links),
-            "in_catalog": len(matched),
+            "in_catalog": len({rec["id"] for rec in matched if rec.get("id") is not None}),
         })
-        for rec in matched:
-            key_id = str(rec["id"])
-            if published is not None and key_id not in published:
-                continue
+        for key_id in membership_ids(matched, published):
             memberships.setdefault(key_id, []).append(idx)
         print(f"  🏷️  {slug:<45} links={len(links):>4} in-catalog={len(matched):>4}")
+
+    # A repo can only be in a given list once.
+    memberships = {k: sorted(set(v)) for k, v in memberships.items()}
 
     doc = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
