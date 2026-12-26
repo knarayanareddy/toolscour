@@ -307,6 +307,30 @@ def _harvest_one_query(token: str, q: str, pages_per_query: int) -> Dict[int, Di
     return harvested
 
 
+def build_harvest_queries(queries: Optional[List[str]] = None,
+                          include_windows: bool = True) -> List[str]:
+    """Assembles the full GraphQL search query list (pure, network-free).
+
+    The server-side stars floor is appended only to queries that carry no
+    stars qualifier of their own. Appending ``stars:>=500`` after an
+    explicit range (``stars:500..509 ... stars:>=500``) silently
+    *overrides* the range on GitHub — verified live 2026-12-26: the same
+    25-star slice reports 33 results bare vs 7,812 with the appended
+    floor, all top-starred. That bug made every scale_10k micro-slice
+    re-fetch the same top-300 keyword repos and never reach the tail.
+    """
+    def with_floor(q: str) -> str:
+        return q if "stars:" in q else f"{q} stars:>=500"
+
+    topic_queries = [with_floor(q) for q in (queries or AI_TOPIC_QUERIES)]
+    if queries:
+        return topic_queries
+    if include_windows:
+        windows = [f"{w} sort:stars-desc" for w in STAR_WINDOWS]
+        return topic_queries + windows + AI_GATED_WINDOWS + FRESHNESS_WINDOWS
+    return topic_queries + AI_GATED_WINDOWS + FRESHNESS_WINDOWS
+
+
 def harvest_graphql(token: str, pages_per_query: int = 3, queries: Optional[List[str]] = None,
                     parallel: int = 1, include_windows: bool = True) -> Dict[int, Dict]:
     """Runs topic slices + star windows through GitHub GraphQL search.
@@ -317,17 +341,10 @@ def harvest_graphql(token: str, pages_per_query: int = 3, queries: Optional[List
     """
     harvested: Dict[int, Dict] = {}
     # Server-side stars floor keeps pages dense with qualifying repos
-    topic_queries = [f"{q} stars:>=500" for q in (queries or AI_TOPIC_QUERIES)]
-    if queries:
-        all_queries = topic_queries
-    elif include_windows:
-        windows = [f"{w} sort:stars-desc" for w in STAR_WINDOWS]
-        all_queries = topic_queries + windows + AI_GATED_WINDOWS + FRESHNESS_WINDOWS
-    else:
-        all_queries = topic_queries + AI_GATED_WINDOWS + FRESHNESS_WINDOWS
+    all_queries = build_harvest_queries(queries, include_windows)
 
     print(f"   {len(all_queries)} queries x {pages_per_query} pages "
-          f"(parallel={parallel}, windows={'legacy+ai-gated+freshness' if include_windows else 'ai-gated+freshness'})")
+          f"(parallel={parallel}, windows={'custom queries' if queries else ('legacy+ai-gated+freshness' if include_windows else 'ai-gated+freshness')})")
 
     if parallel and parallel > 1:
         from concurrent.futures import ThreadPoolExecutor, as_completed
