@@ -11,6 +11,7 @@ with an AI-signal qualifier so the long tail stays AI-pure:
   Tier A: stars:a..b + AI keyword OR-group (name/description/topics match)
   Tier B: stars:a..b + topic:<flagship AI topic> for the biggest ecosystems
   Tier C: deep pagination of high-signal topic queries
+  Tier D: keyword micro-slices across the 2,000..12,000 mid-band
 
 Results merge idempotently into web/public/repos.json (canonical URL
 dedupe, strict >= 500 stars floor).
@@ -32,14 +33,27 @@ from harvest_ai_tools import (
     get_token,
 )
 
-# High-precision AI keyword OR-group. GitHub GraphQL search constraints
+# High-precision AI keyword OR-groups. GitHub GraphQL search constraints
 # (verified empirically 2026-12-03): full query < 256 chars, parenthesized
 # OR groups cap at 6 terms (7+ silently returns 0), and quoted phrases
 # inside OR groups break the query. So: exactly 6 single-word terms.
+# One group cannot cover the vocabulary: a diffusion or speech tool whose
+# description never says "llm/gpt/rag" is invisible to the primary group.
+# The alternate groups (2026-12-26) match 2,210 and 3,418 repos at
+# 500..2,000 stars respectively (verified live), heavily disjoint from
+# the primary group's 5,008. The taxonomy AI gate still decides what
+# publishes, so broader recall here cannot leak non-AI rows into Tier 1.
 AI_KEYWORDS = '(llm OR gpt OR chatgpt OR agentic OR embeddings OR rag)'
+AI_KEYWORD_GROUPS = [
+    AI_KEYWORDS,
+    '(diffusion OR multimodal OR inference OR transformers OR neural OR autonomous)',
+    '(speech OR vision OR robotics OR tensorflow OR pytorch OR classifier)',
+]
 
-# Flagship topics large enough to need their own star-sliced coverage
-SLICED_TOPICS = ["topic:llm", "topic:generative-ai"]
+# Flagship topics large enough to need their own star-sliced coverage.
+# topic:mcp joined 2026-12-26: 1,555 repos >=500 stars (verified live) —
+# over GitHub search's 1,000-result cap, so a flat topic query truncates.
+SLICED_TOPICS = ["topic:llm", "topic:generative-ai", "topic:mcp"]
 
 # Deep-pagination topics (each page = 50 results, up to the 1,000 cap)
 DEEP_TOPICS = [
@@ -66,9 +80,11 @@ def micro_star_slices(low: int, high: int, step: int):
 def build_scale_queries(step: int = 60):
     queries = []
 
-    # Tier A: AI-keyword micro-slices across the dense 500..2000 tail
+    # Tier A: AI-keyword micro-slices across the dense 500..2000 tail,
+    # once per keyword group (each group has its own vocabulary blind spots)
     for lo, hi in micro_star_slices(500, 2001, step):
-        queries.append(f"stars:{lo}..{hi} {AI_KEYWORDS}")
+        for keywords in AI_KEYWORD_GROUPS:
+            queries.append(f"stars:{lo}..{hi} {keywords}")
 
     # Tier B: flagship-topic micro-slices (topics have >1,000 repos >=500★)
     for topic in SLICED_TOPICS:
@@ -78,9 +94,14 @@ def build_scale_queries(step: int = 60):
     # Tier C: deep pagination of the remaining high-signal topics
     queries.extend(f"{t} stars:>=500 sort:stars-desc" for t in DEEP_TOPICS)
 
-    # Mid-band coarse slices stay AI via keyword group too
-    for lo, hi in [(2000, 2300), (2300, 2600), (2600, 3000), (3000, 3500), (3500, 4200)]:
-        queries.append(f"stars:{lo}..{hi} {AI_KEYWORDS}")
+    # Tier D: keyword micro-slices across the 2,000..12,000 mid-band.
+    # Verified live 2026-12-26: each 100-star slice holds 94 repos at
+    # 2,000 stars falling to ~4 at 10,000 — every slice exhausts in
+    # 1-2 pages, unlike the coarse AI-gated windows (top-500 by stars
+    # per 1,500-wide band) which truncate the lower half of each band.
+    for lo, hi in micro_star_slices(2000, 12000, 100):
+        for keywords in AI_KEYWORD_GROUPS:
+            queries.append(f"stars:{lo}..{hi} {keywords}")
 
     return queries
 
