@@ -28,22 +28,25 @@ const dropRawCorpus = () => ({
 })
 
 // https://vitejs.dev/config/
+const devHost = process.env.VITE_DEV_HOST || '127.0.0.1'
+const allowedHosts = process.env.VITE_ALLOWED_HOSTS
+  ? process.env.VITE_ALLOWED_HOSTS.split(',').map((host) => host.trim()).filter(Boolean)
+  : ['localhost', '127.0.0.1']
+
 export default defineConfig({
   plugins: [react(), dropRawCorpus()],
   // Base path set to relative so it works out-of-the-box on github.io/<repo>/ subpaths
   base: './',
   server: {
-    host: '0.0.0.0',
+    host: devHost,
     port: 5173,
-    allowedHosts: true // Allow all preview hosts (*.e2b.app)
+    allowedHosts
   },
-  // `vite preview` serves the production build; it needs the same host/origin
-  // allowances as dev, otherwise proxied preview hosts (e.g. *.e2b.app) get
-  // "Blocked request. This host is not allowed."
+  // `vite preview` serves the production build with the same explicit host allowlist.
   preview: {
-    host: '0.0.0.0',
+    host: devHost,
     port: 4175,
     strictPort: true,
-    allowedHosts: true
+    allowedHosts
   }
 })
