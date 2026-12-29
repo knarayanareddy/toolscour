@@ -119,3 +119,12 @@ Each tool ships with: `artifact` (10 classes incl. **Agent Skill Pack**), `domai
 ---
 
 *Built on the GitScour two-tier methodology — 100% static, $0/month, forever.*
+
+---
+
+## Security and CI notes
+
+- `web/vite.config.js` binds dev and preview servers to `127.0.0.1` by default. Set `VITE_DEV_HOST` to change the bind address and `VITE_ALLOWED_HOSTS` (comma-separated) to allow other hostnames explicitly.
+- GitHub Actions are pinned by commit SHA. Dependabot checks GitHub Actions, npm (`/web`), and Python dependencies weekly.
+- CI runs the pipeline tests, frontend tests, published-score audit, `npm audit --audit-level=high`, and a production build before deployment.
+- The daily deploy workflow uses `contents: write` only to commit the star snapshot back to `main`; other steps run with read-only repository access.
